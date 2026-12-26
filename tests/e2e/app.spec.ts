@@ -168,8 +168,21 @@ test('AI move plays, explains and names the book, then goes on with the engine',
   await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText('AI played d4')).toBeVisible(); await expect(page.getByText(/From the book: Queen's Gambit/)).toBeVisible()
   await open2(page); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText(/Chosen by Stockfish/)).toBeVisible({ timeout: 20000 })
 })
-const open2 = async (page: Page) => { await page.goto('/#/play/new'); await page.getByRole('button', { name: 'Start the game' }).click(); const c = page.getByRole('button', { name: 'Start new game' }); if (await c.count()) await c.click(); await expect(page.getByText('What to do now')).toBeVisible({ timeout: 25000 }) }
+const open2 = async (page: Page, first = false) => { if (first) await open(page, 'play/new'); else await page.goto('/#/play/new'); await page.getByRole('button', { name: 'Start the game' }).click(); const c = page.getByRole('button', { name: 'Start new game' }); if (await c.count()) await c.click(); await expect(page.getByText('What to do now')).toBeVisible({ timeout: 25000 }) }
 
 test('AI move helps in a puzzle and in an endgame', async ({ page }) => {
   await open(page, 'puzzles/m2'); await page.getByRole('button', { name: 'AI move' }).click({ timeout: 20000 }); await expect(page.getByText(/^AI played /)).toBeVisible()
+})
+
+test('AI move can be pressed again during the explanation', async ({ page }) => {
+  await page.addInitScript(() => { speechSynthesis.speak = () => {} }) // A voice that never finishes.
+  await open(page, 'play/new/queens-gambit'); await page.getByRole('button', { name: 'Start the game' }).click(); const ai = page.getByRole('button', { name: 'AI move' })
+  await ai.click(); await expect(page.getByText('AI played d4')).toBeVisible(); await ai.click(); await expect(page.getByText('AI played d4')).toHaveCount(0, { timeout: 5000 }); await expect(page.getByText(/^AI played /)).toBeVisible()
+})
+
+test('you can switch sides, and move for both sides', async ({ page }) => {
+  await open2(page, true); await page.getByRole('button', { name: 'Switch sides' }).click(); await expect(page.getByText('You now play Black.')).toBeVisible()
+  await expect(page.getByText(/^Your opponent played /)).toBeVisible({ timeout: 20000 }); await expect(page.locator('.player').last()).toContainText('Your turn'); await expect(page.locator('.player').last().getByLabel('Black')).toBeVisible()
+  await open2(page); await page.getByRole('button', { name: 'Both sides' }).click(); await move(page, 'e2', 'e4'); await expect(page.locator('.player').first()).toContainText('Your turn', { timeout: 15000 }); await move(page, 'e7', 'e5')
+  await expect(page.locator('.player').last()).toContainText('Your turn', { timeout: 15000 }); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText(/^AI played /)).toBeVisible({ timeout: 15000 }); await expect(page.locator('.player').first()).toContainText('Your turn')
 })

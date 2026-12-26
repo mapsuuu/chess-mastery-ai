@@ -15,7 +15,7 @@ export function Progress() {
   const games = useStore((s) => s.games)
   const done = games.filter((g) => g.review).toSorted((a, b) => a.at - b.at)
   const ws = weaknesses(p)
-  const played = games.filter((g) => outcome(g) !== 'unfinished')
+  const played = games.filter((g) => !['unfinished', 'practice'].includes(outcome(g)))
   const notes = done.flatMap((g) => g.review!.notes)
   const timed = notes.filter((n) => n.seconds !== undefined)
   const quick = timed.filter((n) => n.seconds! < 5); const slow = timed.filter((n) => n.seconds! >= 5)

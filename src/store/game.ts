@@ -42,10 +42,15 @@ export function endingOf(c: Chess): Ending | null {
 export const winFor = (c: Color): SavedGame['result'] => (c === 'w' ? '1-0' : '0-1')
 export function finish(g: LiveGame, e: Ending, opening: string): SavedGame {
   const c = chessOf(g)
-  c.setHeader('White', g.me === 'w' ? 'You' : `Chess Mastery AI (${g.level})`)
-  c.setHeader('Black', g.me === 'b' ? 'You' : `Chess Mastery AI (${g.level})`)
+  c.setHeader('White', g.both || g.me === 'w' ? 'You' : `Chess Mastery AI (${g.level})`)
+  c.setHeader('Black', g.both || g.me === 'b' ? 'You' : `Chess Mastery AI (${g.level})`)
   c.setHeader('Result', e.result)
   c.setHeader('Date', new Date(g.at).toISOString().slice(0, 10).replaceAll('-', '.'))
-  return { id: g.id, at: g.at, pgn: c.pgn(), result: e.result, reason: e.reason, me: g.me, level: g.level, style: g.style, opening, plies: c.history().length, ...(g.seen?.length && { seen: g.seen }) }
+  return { id: g.id, at: g.at, pgn: c.pgn(), result: e.result, reason: e.reason, me: g.me, level: g.level, style: g.style, opening, plies: c.history().length, ...(g.mixed && { mixed: true }), ...(g.seen?.length && { seen: g.seen }) }
 }
+/** You take over the other colour, and the computer takes yours. */
+export const switchSides = (g: LiveGame): LiveGame => ({ ...g, me: other(g.me), both: null, mixed: true })
+/** While you move for both colours, "me" is always the side to move. */
+export const follow = (g: LiveGame): LiveGame => (g.both ? { ...g, me: chessOf(g).turn() } : g)
+export const playBoth = (g: LiveGame): LiveGame => (g.both ? { ...g, both: null } : follow({ ...g, both: g.me, mixed: true }))
 export const foe = (g: LiveGame) => other(g.me)

@@ -228,8 +228,9 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 .hearing { background: var(--bad-bg); border-color: var(--bad); } .ask form { flex-wrap: wrap; } .ask form input { flex: 1; min-width: 0; width: auto; } .mic-note { flex-basis: 100%; order: 5; }
 @media (max-width: 640px) { .gameplan li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 @media (max-width: 860px) {
-  .tools .ai-move { grid-column: 1 / -1; flex-direction: row !important; font-size: 1rem !important; min-height: 44px; }
+  .tools .ai-move { grid-column: 3 / -1; flex-direction: row !important; font-size: 1rem !important; min-height: 44px; }
   .page:has(.course) { gap: 12px; padding-top: 12px; } .page:has(.course) .lead, .course .hold > .small { display: none; } .page:has(.course) .page-head { flex-wrap: nowrap; align-items: center; }
   .course { gap: 14px; }
 }
 @media (max-width: 420px) { .stepbar { flex-wrap: wrap; } }
+.tools button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }

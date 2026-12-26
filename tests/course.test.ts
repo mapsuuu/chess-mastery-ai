@@ -6,6 +6,8 @@ import { openingById } from '../src/content/openings.ts'
 import { fenAfter } from '../src/core/board.ts'
 import { emptyProfile } from '../src/training/profile.ts'
 import { courseKey, ENDGAMES, recommend } from '../src/training/recommend.ts'
+import { finish, newGame, playBoth, switchSides, follow, withMove } from '../src/store/game.ts'
+import { outcome } from '../src/training/profile.ts'
 import { heardToText, sayable } from '../src/ui/voice.ts'
 
 const S = new Chess().fen(); const qg = openingById('queens-gambit')!
@@ -47,4 +49,9 @@ describe('voice', () => {
     expect(sayable('dxc4 and e4')).toBe('pawn takes on c4 and e4'); expect(sayable('the c8-bishop')).toBe('the c8 bishop')
   })
   it('understands spoken moves', () => { expect(heardToText('why is knight to F 3 good')).toBe('why is Nf3 good'); expect(heardToText('what about bishop takes f 7')).toBe('what about Bxf7'); expect(heardToText('should I play e four')).toBe('should I play e4'); expect(heardToText('what is my plan')).toBe('what is my plan') })
+})
+describe('changing sides', () => {
+  const g = newGame({ me: 'w', level: 'casual', style: 'balanced', clock: 0 })
+  it('gives you the other colour and counts the game as practice', () => { const s = switchSides(g); expect(s.me).toBe('b'); expect(outcome(finish(s, { result: '1-0', reason: 'x' }, ''))).toBe('practice') })
+  it('follows the side to move while you play both', () => { let b = playBoth(g); expect(b.me).toBe('w'); b = follow(withMove(b, 'e2e4')); expect(b.me).toBe('b'); expect(b.both).toBe('w'); expect(playBoth(b).both).toBeNull(); expect(playBoth(b).me).toBe('b') })
 })

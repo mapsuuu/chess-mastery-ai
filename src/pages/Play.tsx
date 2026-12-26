@@ -1,5 +1,5 @@
 // The playing table: board, clocks, live coach, warnings before a move, chat and move list.
-import { Flag, FlipVertical2, Handshake, Lightbulb, RotateCcw, Undo2, Redo2, Copy } from 'lucide-react'
+import { ArrowLeftRight, Flag, Users, FlipVertical2, Handshake, Lightbulb, RotateCcw, Undo2, Redo2, Copy } from 'lucide-react'
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ask, type Answer } from '../coach/ask.ts'
@@ -14,7 +14,7 @@ import type { Claim, Color, PieceSymbol, Score, Square } from '../core/types.ts'
 import { coachEngine, opponentEngine } from '../engine/browser.ts'
 import { Cancelled } from '../engine/engine.ts'
 import { acceptsDraw, chooseMove, LEVELS, STYLES } from '../opponent/opponent.ts'
-import { chessOf, endingOf, finish, newGame, takeBack, winFor, withMove, type Ending } from '../store/game.ts'
+import { chessOf, endingOf, finish, follow, newGame, playBoth, switchSides, takeBack, winFor, withMove, type Ending } from '../store/game.ts'
 import { saveGame, setLive, useStore, type LiveGame } from '../store/state.ts'
 import { Board } from '../ui/Board.tsx'
 import { Busy, Confirm, cx, EvalBar, Explained, go, moveWords, QualityTag, Tabs } from '../ui/bits.tsx'
@@ -69,6 +69,11 @@ function Table({ game }: { game: LiveGame }) {
   const [chat, setChat] = useState<Chat[]>([])
   const [partner, setPartner] = useState<Partner | null>(null)
   const helped = useRef(false)
+  /** Pressing "AI move" again skips the talking: the opponent answers at once, and the AI then plays your next move. */
+  const [queued, setQueued] = useState(false)
+  const wants = useRef(false); wants.current = queued
+  const skip = useRef(() => {})
+  const greet = useRef('')
   const line = useLine()
   const since = useRef(performance.now())
   const checking = useRef<AbortController | null>(null)
@@ -93,7 +98,7 @@ function Table({ game }: { game: LiveGame }) {
       try {
         if (!mine) {
           const known = plan ? nextSteps(plan, fen) : []
-          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise((r) => setTimeout(r, helped.current ? 2600 : 650)), helped.current ? quiet() : null])
+          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
           helped.current = false
           if (stop.signal.aborted) return
           sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
@@ -106,26 +111,28 @@ function Table({ game }: { game: LiveGame }) {
           const claims = last ? await explainOpponentMove(coachEngine, last.before, last.uci, me, { ...opt, depth: 11 }) : []
           if (stop.signal.aborted) return
           setTheirs(last ? { san: last.san, claims } : null)
-          if (last) say(`Your opponent played ${last.san}. ${claims[0]?.text ?? ''}`)
+          if (greet.current) { say(`${greet.current} ${last ? `The last move was ${last.san}.` : ''} ${STANCE[b.stance]}. ${b.stanceWhy}`); greet.current = '' }
+          else if (last && !game.both && !wants.current) say(`Your opponent played ${last.san}. ${claims[0]?.text ?? ''}`)
         }
       } catch (e) { if (!(e instanceof Cancelled) && !stop.signal.aborted) setTrouble(e instanceof Error ? e.message : 'The chess engine had a problem.') }
     })()
     return () => stop.abort()
     // Settings may change during a game, so only the position restarts this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.pgn, game.id, ending, retry])
+  }, [game.pgn, game.id, game.me, ending, retry])
 
   const commit = (uci: string, a: Assessment | null) => {
     const spent = performance.now() - since.current
     hush(); setPending(null); setDrawing(NOTHING); setMineNote(a); setTheirs(null); setRedo([]); setNotice('')
     if (a) setScore(a.score)
     sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
-    const next = withMove({ ...game, warned: game.warned + (a?.severity === 'danger' ? 1 : 0), ...(a && a.severity !== 'none' && { seen: [...(game.seen ?? []), a] }) }, uci, spent)
-    setLive(next)
+    const next = withMove({ ...game, warned: game.warned + (a?.severity === 'danger' ? 1 : 0), ...(a && !game.both && a.severity !== 'none' && { seen: [...(game.seen ?? []), a] }) }, uci, spent)
+    setLive(follow(next))
     if (!a) void assessMove(coachEngine, fen, uci).then((x) => { setMineNote(x); setScore(x.score) }).catch(() => {})
   }
   const onMove = async (uci: string) => {
     if (ending || !mine || pending) return
+    setQueued(false)
     if (s.warnings === 'off') return commit(uci, null)
     const stop = (checking.current = new AbortController())
     setPending({ uci, fen: fenAfter(fen, [uci]), warn: null })
@@ -136,29 +143,34 @@ function Table({ game }: { game: LiveGame }) {
   }
   /** The AI partner plays the next move for you: from the opening book while it lasts, then the engine's best move. */
   const aiMove = () => {
+    setQueued(false)
     const book = plan ? nextSteps(plan, fen)[0] : undefined
     const uci = book?.uci ?? top?.uci
     if (!uci || !free || !mine) return
     const san = new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san
-    const told = tell(fen, uci, me, book?.note)
+    const told = tell(fen, uci, me, me === plan?.side ? book?.note : undefined)
     const rest = book ? [] : top!.line.slice(1, 3)
     const p: Partner = { ply: history.length, san, told, book: book && `${plan!.name}${book.line.phase > 1 ? `: ${book.line.name}` : ', main line'}`, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
-    helped.current = true; setTab('coach'); setPartner(p); commit(uci, null)
+    helped.current = !game.both; setTab('coach'); setPartner(p); commit(uci, null)
     say(`${spoken('AI played', san, told)} ${p.then ?? ''}`)
   }
   const dropPending = () => { checking.current?.abort(); setPending(null); setDrawing(NOTHING); line.close() }
 
+  const change = (g: LiveGame, words: string) => {
+    hush(); dropPending(); setQueued(false); setPartner(null); setPast(null); setMineNote(null); setTheirs(null); setRedo([]); setFlip(false); setNotice(words)
+    helped.current = false; greet.current = words; setTab('coach'); setLive(g)
+  }
   const undo = () => {
-    hush(); setPartner(null); dropPending(); setPast(null); setMineNote(null); setTheirs(null)
-    const n = ending ? (mine ? 2 : 1) : mine ? 2 : 1
+    setQueued(false); hush(); setPartner(null); dropPending(); setPast(null); setMineNote(null); setTheirs(null)
+    const n = game.both ? 1 : ending ? (mine ? 2 : 1) : mine ? 2 : 1
     const { game: g, undone } = takeBack(game, n)
-    setEnding(null); setRedo([...undone, ...redo]); setLive(g)
+    setEnding(null); setRedo([...undone, ...redo]); setLive(follow(g))
   }
   const again = () => {
-    const n = mine ? 2 : 1
+    const n = mine && !game.both ? 2 : 1
     let g = game
     for (const u of redo.slice(0, n)) g = withMove(g, u)
-    setRedo(redo.slice(n)); setMineNote(null); setTheirs(null); setLive(g)
+    setRedo(redo.slice(n)); setMineNote(null); setTheirs(null); setLive(follow(g))
   }
   const offer = async () => {
     setNotice('Asking…')
@@ -167,7 +179,7 @@ function Table({ game }: { game: LiveGame }) {
       else setNotice(Number(fen.split(' ')[5]) < 20 ? 'Too early for a draw. Play at least 20 moves first.' : 'Your opponent wants to play on, because it likes its position.')
     } catch { setNotice('The offer could not be checked. Please try again.') }
   }
-  const restart = () => { const g = newGame({ me, level: game.level, style: game.style, clock: game.clock, startFen: game.startFen, opening: game.opening }); setLive(g) }
+  const restart = () => { const g = newGame({ me, level: game.level, style: game.style, clock: game.clock, startFen: game.startFen, opening: game.opening }); setLive(game.both ? { ...g, me: chessOf(g).turn(), both: game.both, mixed: true } : g) }
 
   const askCoach = async (q: string) => {
     if (!q.trim()) return
@@ -188,29 +200,44 @@ function Table({ game }: { game: LiveGame }) {
   const top = brief?.candidates[0]
   const hintDraw: Drawing = hint && top && free ? { arrows: hint > 1 ? [{ from: top.uci.slice(0, 2) as Square, to: top.uci.slice(2, 4) as Square, tone: 'good' }] : [], marks: [{ square: top.uci.slice(0, 2) as Square, tone: 'good' }] } : NOTHING
   const by = partner && history[partner.ply]?.san === partner.san && history.length - partner.ply <= 2 ? partner : null
-  const show = drawing !== NOTHING ? drawing : by && !mine ? by.told : hintDraw
-  const side: Color = flip ? (me === 'w' ? 'b' : 'w') : me
+  const show = drawing !== NOTHING ? drawing : by && (!mine || (game.both && history.length === by.ply + 1)) ? by.told : hintDraw
+  const low = game.both ?? me; const high: Color = low === 'w' ? 'b' : 'w'
+  const side: Color = flip ? high : low
+  const colour = (c: Color) => (c === 'w' ? 'White' : 'Black')
   const oppo = { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
   const bookStep = plan && mine ? nextSteps(plan, fen)[0] : undefined
+
+  const ready = !!(bookStep || top)
+  useEffect(() => {
+    if (!queued) return
+    if (ending || trouble) { setQueued(false); return }
+    if (!mine || !free || !ready) return
+    const id = setTimeout(aiMove, 600)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, mine, free, ready, fen, ending, trouble])
+  const pressAi = () => { if (mine && ready) aiMove(); else { hush(); skip.current(); setQueued(true) } }
 
   return (
     <main className="table" id="main" tabIndex={-1}>
       <h1 className="sr">Game against the {oppo.name}</h1>
       <section className="board-side" aria-label="Board">
-        <Player name={oppo.name} note={!mine && !ending ? 'Thinking…' : oppo.note} color={me === 'w' ? 'b' : 'w'} chess={chess} time={game.clock ? clock[me === 'w' ? 'b' : 'w'] : null} active={!mine && !ending} />
+        <Player name={game.both ? `You, ${colour(high)}` : oppo.name} note={game.both ? (chess.turn() === high && !ending ? 'Your turn' : '') : !mine && !ending ? 'Thinking…' : oppo.note} color={high} chess={chess} time={game.clock ? clock[high] : null} active={chess.turn() === high && !ending} />
         <div className={cx('board-wrap', s.evalBar && 'with-eval')}>
           {s.evalBar && <EvalBar score={score} side={side} />}
           <Board fen={shownFen} side={side} move={free ? me : null} onMove={(u) => void onMove(u)} last={lastUci} arrows={line.view ? [] : show.arrows} marks={line.view ? [] : show.marks} hints={s.hints} />
         </div>
-        <Player name="You" note={pending && !pending.warn ? 'Checking your move…' : ending ? '' : mine ? 'Your turn' : ''} color={me} chess={chess} time={game.clock ? clock[me] : null} active={mine && !ending} />
+        <Player name={game.both ? `You, ${colour(low)}` : 'You'} note={pending && !pending.warn ? 'Checking your move…' : !ending && chess.turn() === low ? 'Your turn' : ''} color={low} chess={chess} time={game.clock ? clock[low] : null} active={chess.turn() === low && !ending} />
         {line.line ? <LineBar v={line} /> : past !== null ? <div className="row"><button onClick={() => setPast(null)}>Back to the current position</button></div> : (
           <div className={cx('row tools', pending?.warn && 'waiting')}>
-            <button onClick={undo} disabled={history.length < (me === 'w' ? 1 : 2) || (!!ending && ending.reason === 'time ran out')}><Undo2 size={16} aria-hidden /> <span className="long">Take back</span><span className="short" aria-hidden>Back</span></button>
+            <button onClick={undo} disabled={history.length < (game.both || me === 'w' ? 1 : 2) || (!!ending && ending.reason === 'time ran out')}><Undo2 size={16} aria-hidden /> <span className="long">Take back</span><span className="short" aria-hidden>Back</span></button>
             <button onClick={again} disabled={!redo.length || !!ending}><Redo2 size={16} aria-hidden /> Redo</button>
-            <AiButton onClick={aiMove} disabled={!mine || !free || (!bookStep && !top)} />
+            <AiButton onClick={pressAi} disabled={!free} />
+            <button onClick={() => change(switchSides(game), `You now play ${colour(me === 'w' ? 'b' : 'w')}.`)} disabled={!!ending || !!game.both}><ArrowLeftRight size={16} aria-hidden /> <span className="long">Switch sides</span><span className="short" aria-hidden>Switch</span></button>
+            <button onClick={() => change(playBoth(game), game.both ? `You now play ${colour(chess.turn())}. The computer plays the other side.` : 'You now move for both sides.')} disabled={!!ending} aria-pressed={!!game.both}><Users size={16} aria-hidden /> <span className="long">Both sides</span><span className="short" aria-hidden>Both</span></button>
             <button onClick={() => setHint(Math.min(3, hint + 1))} disabled={!top || !free}><Lightbulb size={16} aria-hidden /> Hint</button>
             <button onClick={() => setFlip(!flip)}><FlipVertical2 size={16} aria-hidden /> <span className="long">Turn board</span><span className="short" aria-hidden>Turn</span></button>
-            <button onClick={() => void offer()} disabled={!mine || !!ending}><Handshake size={16} aria-hidden /> <span className="long">Offer draw</span><span className="short" aria-hidden>Draw</span></button>
+            <button onClick={() => void offer()} disabled={!mine || !!ending || !!game.both}><Handshake size={16} aria-hidden /> <span className="long">Offer draw</span><span className="short" aria-hidden>Draw</span></button>
             <button onClick={() => setAsking('resign')} disabled={!!ending}><Flag size={16} aria-hidden /> Resign</button>
             <button onClick={() => setAsking('restart')}><RotateCcw size={16} aria-hidden /> Restart</button>
           </div>
@@ -223,16 +250,16 @@ function Table({ game }: { game: LiveGame }) {
         {tab === 'coach' && (
           <div className="panel-body" aria-live="polite">
             {trouble && <div className="notice bad"><p>{trouble}</p><button onClick={() => setRetry(retry + 1)}>Try again</button></div>}
-            {ending ? <Finished e={ending} me={me} id={game.id} plies={history.length} onNew={() => go('play/new')} />
+            {ending ? <Finished both={!!game.both} e={ending} me={me} id={game.id} plies={history.length} onNew={() => go('play/new')} />
               : pending?.warn ? <Warning a={pending.warn} onBack={dropPending} onPlay={() => { line.close(); commit(pending.uci, pending.warn) }} onInstead={(u) => { dropPending(); void assessMove(coachEngine, fen, u).then((a) => commit(u, a)).catch(() => commit(u, null)) }} draw={setDrawing} play={line.open} />
                 : <>
                   {hint > 0 && top && <Hint step={hint} best={top} onMore={() => setHint(hint + 1)} play={() => line.open({ fen, san: top.line.slice(0, 6) })} />}
                   {by && <MoveReason who="AI played" san={by.san} told={by.told} book={by.book ? <>From the book: {by.book}.</> : <>Chosen by Stockfish, the chess engine.{by.then && ` ${by.then}`}</>}>{mine && <button className="line-btn" onClick={() => setDrawing(by.told)}>Show the arrows</button>}</MoveReason>}
                   {mineNote && !by && !brief?.urgent && <section className="block"><h2>Your move: {mineNote.san} <QualityTag q={mineNote.quality} /></h2>{mineNote.severity !== 'none' && <p><b>{mineNote.headline}.</b></p>}<Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} />{mineNote.severity !== 'none' && <Evidence a={mineNote} />}</section>}
-                  {theirs && theirs.claims.length > 0 && <section className="block"><h2>Your opponent played {theirs.san}</h2>{s.detail === 'simple' && <p className="muted small">{cap(moveWords(theirs.san))}</p>}<Claims claims={theirs.claims} draw={setDrawing} play={line.open} /></section>}
+                  {!game.both && theirs && theirs.claims.length > 0 && <section className="block"><h2>Your opponent played {theirs.san}</h2>{s.detail === 'simple' && <p className="muted small">{cap(moveWords(theirs.san))}</p>}<Claims claims={theirs.claims} draw={setDrawing} play={line.open} /></section>}
                   {!mine ? <Busy>Your opponent is thinking</Busy> : !brief ? <Busy>The coach is looking at the position</Busy> : <>
-                    {plan && history.length < 2 && OPENING_PLANS.has(plan.id) && <section className="block"><h2>Our plan: {plan.name}</h2><GamePlan o={plan} /></section>}
-                    {bookStep && <section className="block"><h2>{plan!.name}{bookStep.line.phase > 1 && <span className="muted small"> {bookStep.line.name}</span>}</h2><p>The next move in this opening is <b>{bookStep.san}</b> ({moveWords(bookStep.san)}).{bookStep.note && <> <Explained text={bookStep.note} /></>}</p></section>}
+                    {plan && plan.side === me && history.length < 2 && OPENING_PLANS.has(plan.id) && <section className="block"><h2>Our plan: {plan.name}</h2><GamePlan o={plan} /></section>}
+                    {bookStep && <section className="block"><h2>{plan!.name}{bookStep.line.phase > 1 && <span className="muted small"> {bookStep.line.name}</span>}</h2><p>The next move in this opening is <b>{bookStep.san}</b> ({moveWords(bookStep.san)}).{bookStep.note && plan!.side === me && <> <Explained text={bookStep.note} /></>}</p></section>}
                     {history.length === 0 && !bookStep && <section className="block"><h2>Your first move</h2><p>Start in the centre. Moving the pawn in front of your king or queen two squares opens the way for your pieces.</p></section>}
                     <section className="block"><h2>What to do now: {STANCE[brief.stance]}</h2><p><Explained text={brief.stanceWhy} /></p><Claims claims={s.detail === 'simple' ? brief.plan.slice(0, 2) : brief.plan} draw={setDrawing} plain={s.detail === 'simple'} /></section>
                     {s.detail === 'simple' && brief.plan.length > 2 && <More title="One more idea"><Claims claims={brief.plan.slice(2)} draw={setDrawing} plain /></More>}
@@ -382,13 +409,13 @@ function Moves({ history, at, onGo, opening, pgn, fen }: { history: { san: strin
   )
 }
 
-function Finished({ e, me, id, plies, onNew }: { e: Ending; me: Color; id: string; plies: number; onNew: () => void }) {
+function Finished({ both, e, me, id, plies, onNew }: { both: boolean; e: Ending; me: Color; id: string; plies: number; onNew: () => void }) {
   const won = e.result === winFor(me)
   return (
     <section className="block finish">
-      <h2>{e.result === '1/2-1/2' ? 'A draw' : won ? 'You won!' : 'Your opponent won'}</h2>
+      <h2>{e.result === '1/2-1/2' ? 'A draw' : both ? `${e.result === '1-0' ? 'White' : 'Black'} won` : won ? 'You won!' : 'Your opponent won'}</h2>
       <p>The game ended by {e.reason}.</p>
-      <p>{won ? 'Well played. A review shows what worked and what nearly went wrong.' : 'Every lost game holds a lesson. The review finds the most useful ones for you.'}</p>
+      <p>{both ? 'You played both sides, so this counts as practice.' : won ? 'Well played. A review shows what worked and what nearly went wrong.' : 'Every lost game holds a lesson. The review finds the most useful ones for you.'}</p>
       <div className="row">{plies >= 4 && <button className="primary" onClick={() => go(`review/${id}`)}>Review this game</button>}<button onClick={onNew}>New game</button></div>
     </section>
   )

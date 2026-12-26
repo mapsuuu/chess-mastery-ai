@@ -19,7 +19,7 @@ export interface Settings {
 }
 export const defaults: Settings = { theme: 'dark', board: 'walnut', detail: 'simple', warnings: 'serious', evalBar: true, hints: true, sound: true, voice: true, useAi: false, level: 'casual', style: 'balanced', color: 'w', clock: 0, welcomed: false }
 
-export interface LiveGame { id: string; at: number; pgn: string; startFen: string | null; me: 'w' | 'b'; level: Level; style: Style; clock: number; left: { w: number; b: number }; seconds: (number | undefined)[]; opening: string | null; warned: number; undone: number; /** What the coach said about weak moves, reused by the review. */ seen?: Assessment[] }
+export interface LiveGame { id: string; at: number; pgn: string; startFen: string | null; me: 'w' | 'b'; level: Level; style: Style; clock: number; left: { w: number; b: number }; seconds: (number | undefined)[]; opening: string | null; warned: number; undone: number; /** You move for both colours; this one is at the bottom of the board. */ both?: 'w' | 'b' | null; /** You changed sides or moved for both, so it is practice and not a result. */ mixed?: boolean; /** What the coach said about weak moves, reused by the review. */ seen?: Assessment[] }
 
 /** `lost`: winning chances (of 100) your own moves give away, or null when not measured. */
 export interface MyOpening { id: string; name: string; side: 'w' | 'b'; moves: string[]; at: number; lost: number | null }

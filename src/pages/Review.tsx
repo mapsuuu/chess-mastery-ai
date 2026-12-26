@@ -16,7 +16,7 @@ import { useAsync } from '../ui/hooks.ts'
 import { Stepper, toLab } from './Lab.tsx'
 
 const KIND = { mate: 'This allowed checkmate.', material: 'This lost material.', chance: 'This missed a chance to win something.', position: 'Nothing was lost at once, but the position got worse.' }
-export const WORD = { win: 'Won', loss: 'Lost', draw: 'Draw', unfinished: 'Not finished' }
+export const WORD = { win: 'Won', loss: 'Lost', draw: 'Draw', unfinished: 'Not finished', practice: 'Practice' }
 export function Review({ route }: { route: string[] }) {
   const games = useStore((s) => s.games)
   const g = route[0] ? games.find((x) => x.id === route[0]) : undefined

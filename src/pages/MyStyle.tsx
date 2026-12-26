@@ -22,7 +22,7 @@ export function MyStyle() {
   const games = useStore((s) => s.games)
   const { data, error } = useAsync(() => getJson<Games>('data/masters.json'), [])
   const [sure, setSure] = useState(false)
-  const long = useMemo(() => games.filter((g) => outcome(g) !== 'unfinished' && g.plies >= 24).slice(0, 30), [games])
+  const long = useMemo(() => games.filter((g) => !['unfinished', 'practice'].includes(outcome(g)) && g.plies >= 24).slice(0, 30), [games])
   const mine = useMemo(() => (long.length >= NEED ? styleOf(long.map((g) => { const c = new Chess(); c.loadPgn(g.pgn); return { san: c.history(), me: g.me } })) : null), [long])
   const theirs = useMemo(() => {
     if (!data) return null

@@ -103,7 +103,8 @@ export interface SavedGame {
   id: string; at: number; pgn: string; result: '1-0' | '0-1' | '1/2-1/2' | '*'; reason: string; me: 'w' | 'b'
   level: string; style: string; opening: string; plies: number
   seen?: Assessment[]
+  /** Played from both sides: practice, not a win or a loss. */ mixed?: boolean
   review?: { accuracy: number; notes: MoveNote[]; byPhase: Partial<Record<Phase, number>>; counts: Record<Quality, number> }
 }
-export const outcome = (g: SavedGame): 'win' | 'loss' | 'draw' | 'unfinished' =>
-  g.result === '*' ? 'unfinished' : g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.me === 'w') ? 'win' : 'loss'
+export const outcome = (g: SavedGame): 'win' | 'loss' | 'draw' | 'unfinished' | 'practice' =>
+  g.mixed ? 'practice' : g.result === '*' ? 'unfinished' : g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.me === 'w') ? 'win' : 'loss'

@@ -75,7 +75,7 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
     setSlip(null); setHint(false); setAi(null); sound('move')
     if (v === 'solved') { setStep(step + 1); setState('solved'); if (!missed) finish(true); return }
     setStep(step + 1)
-    setTimeout(() => { if (alive.current) { setStep(step + 2); setDrawing(NOTHING); sound('move') } }, mode === 'blind' ? 60 : helping ? 2400 : 480)
+    setTimeout(() => { if (alive.current) { setStep(step + 2); setDrawing(NOTHING); sound('move') } }, mode === 'blind' ? 60 : helping ? 1200 : 480)
   }
   /** Plays the next right move and says why. The puzzle then counts as not solved alone. */
   const aiMove = () => { const uci = s0.solution[step]; const san = sanLine(fen, [uci])[0]; const told = tell(fen, uci, me); miss(); onMove(uci, true); setAi({ san, told }); setDrawing(told); say(spoken('AI played', san, told)) }
