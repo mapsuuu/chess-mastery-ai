@@ -1,0 +1,10 @@
+// Stores the whole app on first visit. A new build gets a new name, and old files are removed.
+const NAME = 'chess-mastery-2509e470532f'
+const FILES = ["./","app.webmanifest","assets/alegreya-cyrillic-ext-wght-normal-MBjiyovw.woff2","assets/alegreya-cyrillic-wght-normal-Bl-KqwT0.woff2","assets/alegreya-extra-wght-normal-DaBlK4CQ.woff2","assets/alegreya-greek-ext-wght-normal-UqbJ47aB.woff2","assets/alegreya-greek-wght-normal-D8iLL4t3.woff2","assets/alegreya-latin-ext-wght-normal-Dfbk2pVl.woff2","assets/alegreya-latin-wght-normal-DHpfxS28.woff2","assets/alegreya-vietnamese-wght-normal-D7Ps49EO.woff2","assets/atkinson-hyperlegible-next-extra-wght-normal-B7--D2re.woff2","assets/atkinson-hyperlegible-next-latin-ext-wght-normal-CEqc2yT1.woff2","assets/atkinson-hyperlegible-next-latin-wght-normal-C_xdwKcO.woff2","assets/index-B57BUE4P.js","assets/index-DF8PVT4_.css","assets/open-AIYcZxfd.js","assets/pdf.worker.min-CIqJB0yW.mjs","data/masters.json","data/openings.json","data/puzzles.json","engine/Copying.txt","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm","favicon.svg","icon-180.png","icon-192.png","icon-512.png","pieces/bB.svg","pieces/bK.svg","pieces/bN.svg","pieces/bP.svg","pieces/bQ.svg","pieces/bR.svg","pieces/wB.svg","pieces/wK.svg","pieces/wN.svg","pieces/wP.svg","pieces/wQ.svg","pieces/wR.svg"]
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())) })
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('chess-mastery-') && k !== NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())) })
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url)
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return
+  e.respondWith(caches.open(NAME).then((c) => c.match(u.pathname.endsWith('/index.html') ? './' : e.request, { ignoreSearch: true })).then((r) => r ?? fetch(e.request)))
+})
