@@ -12,11 +12,12 @@ export interface Settings {
   detail: 'simple' | 'advanced'
   warnings: 'all' | 'serious' | 'off'
   evalBar: boolean; hints: boolean; sound: boolean
+  /** The coach reads explanations aloud. */ voice: boolean
   useAi: boolean
   level: Level; style: Style; color: 'w' | 'b' | 'random'; clock: 0 | 10 | 15 | 30
   welcomed: boolean
 }
-export const defaults: Settings = { theme: 'dark', board: 'walnut', detail: 'simple', warnings: 'serious', evalBar: true, hints: true, sound: true, useAi: false, level: 'casual', style: 'balanced', color: 'w', clock: 0, welcomed: false }
+export const defaults: Settings = { theme: 'dark', board: 'walnut', detail: 'simple', warnings: 'serious', evalBar: true, hints: true, sound: true, voice: true, useAi: false, level: 'casual', style: 'balanced', color: 'w', clock: 0, welcomed: false }
 
 export interface LiveGame { id: string; at: number; pgn: string; startFen: string | null; me: 'w' | 'b'; level: Level; style: Style; clock: number; left: { w: number; b: number }; seconds: (number | undefined)[]; opening: string | null; warned: number; undone: number; /** What the coach said about weak moves, reused by the review. */ seen?: Assessment[] }
 

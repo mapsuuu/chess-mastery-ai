@@ -13,6 +13,8 @@ You need [Node.js](https://nodejs.org) 22 or newer. The first start may need the
 
 ## What is inside
 - **Play** against Casual, Challenging or Hard, with a coach that explains every move and warns you before a serious mistake.
+- **AI partner**: press "AI move" and the AI plays with you, shows arrows, explains why and names the book line. The coach can speak.
+- **Opening courses**: 139 lines in three phases, with an opponent who changes moves.
 - **Academy**: openings, middlegame, endgame, "Think it through" lessons on real master games, your own style, your own openings.
 - **Puzzles**: thousands of checked positions, with checkmates in 1 to 5 moves.
 - **Masters**: games by Tal, Fischer and others, with engine marks.

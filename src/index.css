@@ -214,3 +214,22 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 /* A short phone has no room for the card, so the reason moves into the bar. */
 .acts-why { display: none; }
 @media (max-width: 860px) and (min-height: 501px) and (max-height: 760px), (min-width: 500px) and (max-width: 860px) and (min-height: 501px) { .acts-why { display: block; grid-column: 1 / -1; line-height: 1.25; } .warning { padding-bottom: 120px; } }
+
+/* AI partner and opening courses */
+.ai-move { background: var(--gold) !important; border-color: var(--gold) !important; color: var(--on-gold); font-weight: 650; }
+.stepbar { flex-wrap: nowrap; } .stepbar .grow, .stepbar .ai-move { flex: 1; min-height: 46px; } .stepbar .quiet { white-space: nowrap; padding: 6px 8px; font-size: .89rem; }
+.reason { padding-left: 14px; border-left: 3px solid var(--good); } .reason.theirs { border-left-color: var(--bad); }
+.good-text { color: var(--good); } .bad-text { color: var(--bad); }
+.forks { display: grid; gap: 6px; } .forks button { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 2px 14px; text-align: left; } .forks button[aria-current] { border-color: var(--gold); }
+.phases details { border-top: 1px solid var(--line); padding: 4px 0; } .phases summary { padding: 8px 0; } .phases summary .small { margin-left: 8px; }
+.phases li button { width: 100%; justify-content: flex-start; text-align: left; } .phases li button[aria-current] { background: var(--raised); border-color: var(--gold); } .phases li .done::after { content: 'Done'; margin-left: auto; color: var(--good); font-size: .85rem; }
+.recommend { padding: clamp(16px, 2.4vw, 26px); background: var(--surface); border: 1px solid var(--gold); border-radius: 12px; gap: 14px; }
+.gameplan { display: grid; gap: 10px; } .gameplan li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; } .gameplan b { color: var(--gold); }
+.hearing { background: var(--bad-bg); border-color: var(--bad); } .ask form { flex-wrap: wrap; } .ask form input { flex: 1; min-width: 0; width: auto; } .mic-note { flex-basis: 100%; order: 5; }
+@media (max-width: 640px) { .gameplan li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (max-width: 860px) {
+  .tools .ai-move { grid-column: 1 / -1; flex-direction: row !important; font-size: 1rem !important; min-height: 44px; }
+  .page:has(.course) { gap: 12px; padding-top: 12px; } .page:has(.course) .lead, .course .hold > .small { display: none; } .page:has(.course) .page-head { flex-wrap: nowrap; align-items: center; }
+  .course { gap: 14px; }
+}
+@media (max-width: 420px) { .stepbar { flex-wrap: wrap; } }

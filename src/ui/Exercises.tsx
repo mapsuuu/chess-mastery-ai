@@ -16,6 +16,9 @@ import { Board } from './Board.tsx'
 import { Busy, cx, Explained, moveWords } from './bits.tsx'
 import { Claims, LineBar, NOTHING, useLine, type Drawing } from './Claims.tsx'
 import { sound } from './sound.ts'
+import { AiButton, MoveReason, spoken } from './Coach.tsx'
+import { say } from './voice.ts'
+import { tell, type Told } from '../coach/course.ts'
 
 export type Exercise = { kind: 'puzzle'; puzzle: Puzzle; mode?: 'move' | 'choose' | 'blind' } | { kind: 'task'; task: Task; id?: string }
 type Done = (ok: boolean) => void
@@ -47,6 +50,7 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
   const [slip, setSlip] = useState<{ san: string; a: Assessment | null } | null>(null)
   const [missed, setMissed] = useState(false)
   const [hint, setHint] = useState(false)
+  const [ai, setAi] = useState<{ san: string; told: Told } | null>(null)
   const [drawing, setDrawing] = useState<Drawing>(NOTHING)
   const line = useLine()
   const t0 = useRef(performance.now())
@@ -59,7 +63,7 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
   const finish = (ok: boolean) => { recordPuzzle(puzzle, ok, Math.round(performance.now() - t0.current)); onDone(ok) }
   const miss = () => { if (!missed) { setMissed(true); finish(false) } }
 
-  const onMove = (uci: string) => {
+  const onMove = (uci: string, helping = false) => {
     if (over || !ready) return
     const v = check(fen, s0.solution, step, uci)
     if (v === 'wrong') {
@@ -68,11 +72,13 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
       void assessMove(coachEngine, fen, uci, { depth: 12 }).then((a) => alive.current && setSlip((x) => (x?.san === san ? { san, a } : x))).catch(() => {})
       return
     }
-    setSlip(null); setHint(false); sound('move')
+    setSlip(null); setHint(false); setAi(null); sound('move')
     if (v === 'solved') { setStep(step + 1); setState('solved'); if (!missed) finish(true); return }
     setStep(step + 1)
-    setTimeout(() => { if (alive.current) { setStep(step + 2); sound('move') } }, mode === 'blind' ? 60 : 480)
+    setTimeout(() => { if (alive.current) { setStep(step + 2); setDrawing(NOTHING); sound('move') } }, mode === 'blind' ? 60 : helping ? 2400 : 480)
   }
+  /** Plays the next right move and says why. The puzzle then counts as not solved alone. */
+  const aiMove = () => { const uci = s0.solution[step]; const san = sanLine(fen, [uci])[0]; const told = tell(fen, uci, me); miss(); onMove(uci, true); setAi({ san, told }); setDrawing(told); say(spoken('AI played', san, told)) }
   const reveal = () => { miss(); setState('shown'); setSlip(null); line.open({ fen: first, san: sanLine(first, s0.solution) }) }
   const myTurn = ready && step % 2 === 0 && !over
   const goal = goalOf(puzzle)
@@ -91,7 +97,8 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
       {blind && <BlindMoves key={step} fen={fen} played={sanLine(first, s0.solution.slice(0, step))} ready={myTurn} onMove={onMove} />}
       {!over && step > 0 && mode !== 'blind' && <p className="notice good">Yes. {step % 2 === 0 ? 'Now find the next move.' : ''}</p>}
       {slip && <div className="notice bad" role="status"><p><b>{slip.san} is not the answer.</b> {slip.a ? (slip.a.severity === 'none' ? 'It is not a bad move, but there is something much stronger.' : `${slip.a.headline}.`) : ''}</p>{slip.a && slip.a.severity !== 'none' && <Claims claims={slip.a.claims.filter((c) => !/leads to checkmate|wins \d/.test(c.text)).slice(0, 1)} plain draw={setDrawing} />}<p>Try again.</p></div>}
-      {!over ? <div className="row">{mode === 'move' && <button onClick={() => { setHint(true); miss() }} disabled={!myTurn || hint}>Show which piece</button>}<button onClick={reveal} disabled={!ready}>Show the solution</button></div> : <>
+      {ai && <MoveReason who="AI played" san={ai.san} told={ai.told} />}
+      {!over ? <div className="row">{mode === 'move' && <AiButton onClick={aiMove} disabled={!myTurn || !!line.line} />}{mode === 'move' && <button onClick={() => { setHint(true); miss() }} disabled={!myTurn || hint}>Show which piece</button>}<button onClick={reveal} disabled={!ready}>Show the solution</button></div> : <>
         <Why fen={first} solution={s0.solution} themes={puzzle.themes} draw={setDrawing} />
         <div className="row">{next}<button onClick={() => line.open({ fen: first, san: sanLine(first, s0.solution) })}>Play the solution again</button></div>
         {missed && <p className="muted small">This one will come back in a day or more, so you can try again.</p>}
@@ -160,7 +167,7 @@ function MoveView({ t, onDone, next }: { t: Extract<Task, { type: 'move' }>; onD
   const [last, setLast] = useState<string | null>(null)
   const [state, setState] = useState<'play' | 'checking' | 'ok' | 'shown'>('play')
   const [slip, setSlip] = useState('')
-  const show = () => { onDone(false); const m = new Chess(t.fen).move(t.answer[0]); setFen(fenAfter(t.fen, [t.answer[0]])); setLast(toUci(m)); setState('shown') }
+  const show = () => { onDone(false); const m = new Chess(t.fen).move(t.answer[0]); setFen(fenAfter(t.fen, [t.answer[0]])); setLast(toUci(m)); setState('shown'); say(`${m.san}. ${t.explain}`) }
   const move = async (uci: string) => {
     const san = new Chess(t.fen).move(parseUci(uci)).san
     const good = () => { setFen(fenAfter(t.fen, [uci])); setLast(uci); setState('ok'); setSlip(''); onDone(true) }
@@ -174,7 +181,7 @@ function MoveView({ t, onDone, next }: { t: Extract<Task, { type: 'move' }>; onD
   const over = state === 'ok' || state === 'shown'
   return <Frame board={<Board fen={fen} side={sideOf(t.fen)} move={state === 'play' ? sideOf(t.fen) : null} onMove={(u) => void move(u)} last={last} arrows={over ? t.show?.arrows : undefined} marks={over ? t.show?.marks : undefined} />}>
     <h2>{t.ask}</h2>{state === 'checking' && <Busy>Checking your move</Busy>}{slip && !over && <p className="notice bad" role="status">{slip} Try again.</p>}
-    {over ? <><p className="notice good" role="status"><b>{state === 'ok' ? 'Well done.' : `The move is ${t.answer[0]}.`}</b><span><Explained text={t.explain} /></span></p><div className="row">{next}</div></> : <div className="row"><button onClick={show}>Show the move</button></div>}</Frame>
+    {over ? <><p className="notice good" role="status"><b>{state === 'ok' ? 'Well done.' : `The move is ${t.answer[0]}.`}</b><span><Explained text={t.explain} /></span></p><div className="row">{next}</div></> : <div className="row"><AiButton onClick={show} /></div>}</Frame>
 }
 
 /** Play a position to the end against Stockfish. */
@@ -210,15 +217,25 @@ function PlayOut({ t, onDone, next }: { t: Extract<Task, { type: 'play' }>; onDo
     return () => stop.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moves, state, tries])
-  const reset = () => { setMoves([]); setSlip(null); setState('play') }
-  return <Frame board={<Board fen={fen} side={me} move={state === 'play' && !slip ? me : null} onMove={(u) => setMoves([...moves, u])} last={moves.at(-1)} />}>
+  /** The engine plays your next move and says why. A position finished with help is not counted as your own. */
+  const [thinking, setThinking] = useState(false); const [ai, setAi] = useState<{ san: string; told: Told; n: number } | null>(null)
+  const aiMove = async () => {
+    setThinking(true)
+    const a = await coachEngine.analyse(fen, { depth: 16, urgent: true }).catch(() => null); setThinking(false)
+    const uci = a?.lines[0]?.uci[0]; if (!uci) return
+    const told = tell(fen, uci, me); const san = a!.lines[0].san[0]
+    onDone(false); setAi({ san, told, n: moves.length }); setMoves([...moves, uci]); sound('move'); say(spoken('AI played', san, told))
+  }
+  const reset = () => { setMoves([]); setSlip(null); setAi(null); setState('play') }
+  return <Frame board={<Board fen={fen} side={me} move={state === 'play' && !slip ? me : null} onMove={(u) => setMoves([...moves, u])} last={moves.at(-1)} arrows={ai && moves.length === ai.n + 1 ? ai.told.arrows : undefined} />}>
     <h2>{t.ask}</h2><p className="muted">You play {sideName(me)} against Stockfish. {t.goal === 'win' ? (mateLesson ? 'The goal is checkmate.' : 'The goal is a winning queen or checkmate.') : 'The goal is to hold the draw for twelve moves.'}</p>
     <p>Your moves so far: {Math.ceil(moves.length / 2)}</p>
     {error && <div className="notice bad"><p>{error}</p><button onClick={() => { setError(''); setTries(tries + 1) }}>Try again</button></div>}
     {slip && <div className="notice bad" role="status"><p>{slip}</p><button onClick={() => { setMoves(moves.slice(0, -1)); setSlip(null) }}>Take it back</button></div>}
-    {state === 'ok' && <p className="notice good" role="status"><b>You did it.</b><span><Explained text={t.explain} /></span></p>}
+    {ai && moves.length - ai.n <= 2 && <MoveReason who="AI played" san={ai.san} told={ai.told} />}
+    {state === 'ok' && <p className="notice good" role="status"><b>{ai ? 'Finished, with help from the AI.' : 'You did it.'}</b><span><Explained text={t.explain} /></span></p>}
     {state === 'fail' && <p className="notice bad" role="status"><b>{c.isStalemate() ? 'Stalemate! That is a draw.' : 'Not this time.'}</b><span><Explained text={t.explain} /></span></p>}
-    <div className="row">{state !== 'play' && next}<button onClick={reset}>Start again</button>{state === 'play' && <button onClick={() => { setState('fail'); onDone(false) }}>Give up</button>}</div>
+    <div className="row">{state === 'play' && <AiButton onClick={() => void aiMove()} disabled={thinking || !!slip || c.turn() !== me} />}{state !== 'play' && next}<button onClick={reset}>Start again</button>{state === 'play' && <button onClick={() => { setState('fail'); onDone(false) }}>Give up</button>}</div>
   </Frame>
 }
 

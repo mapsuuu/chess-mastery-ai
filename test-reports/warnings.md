@@ -1,10 +1,10 @@
 # Warning test
 
-Dangerous moves (deeper search says 15+ of 100 winning chances lost): 71
-Warned: 71 (100%)
+Dangerous moves (deeper search says 15+ of 100 winning chances lost): 70
+Warned: 70 (100%)
 Safe moves (less than 5 lost): 54
 False alarms: 0
-Warnings that offered at least one safer move: 71
+Warnings that offered at least one safer move: 70
 
 Missed:
 
@@ -33,7 +33,7 @@ Headlines:
 - Qxh6: This loses material by force
 - g8=Q: This loses material by force
 - h3: This loses material by force
-- Nxe4: This gives your opponent a much better position
+- Nxe4: You are missing a chance to win material
 - Rf8: This allows checkmate in 1
 - Rxe4: This walks into a fork
 - Kg5: This walks into a skewer
@@ -53,7 +53,7 @@ Headlines:
 - f3: This loses material by force
 - Kc6: This allows checkmate in 1
 - Nxb3: This gives your opponent a much better position
-- Kf2: This loses material by force
+- Kf2: You are missing a chance to win material
 - Nxd4: You are missing a chance to win material
 - h3: This gives your opponent a much better position
 - Kh5: This loses material by force
@@ -64,15 +64,15 @@ Headlines:
 - Rg2: This lets your opponent remove a defender
 - Bb3: Qxd3 costs you your bishop and a pawn for nothing
 - Bd6: This lets your opponent remove a defender
-- f4+: This loses your pawn for nothing
+- f4+: This loses two pawns for nothing
 - Nxc5: This loses your knight for only a pawn
 - Bxh4: This loses material by force
 - Qe5: This lets your opponent remove a defender
 - Kxb3: This walks into a discovered attack
-- Qg5+: This loses material by force
+- Qg5+: You are missing a chance to win material
 - Bb7: This loses material by force
 - Kd3: This loses material by force
-- Bxf6: Your bishop on f6 can be taken
+- Bxf6: This loses your bishop for only a pawn
 - Bd5: This loses material by force
 - Bxc4: This loses material by force
 - Kg1: This loses material by force
@@ -81,7 +81,6 @@ Headlines:
 - Bxg4: This walks into a pin
 - Qe3: This gives your opponent a much better position
 - Ke6: You are missing a chance to win material
-- g4: This walks into a fork
 - Ndf3: This gives your opponent a much better position
 - Bd8: This gives your opponent a much better position
 

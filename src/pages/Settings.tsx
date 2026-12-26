@@ -28,7 +28,8 @@ export function Settings() {
         <section className="stack"><h2>While you play</h2>
           <Switch name="Evaluation bar" about="Shows who is better, next to the board." on={s.evalBar} set={set('evalBar')} />
           <Switch name="Show legal moves" about="Marks the squares a piece can go to." on={s.hints} set={set('hints')} />
-          <Switch name="Sounds" about="Short clicks for moves and warnings." on={s.sound} set={set('sound')} /></section>
+          <Switch name="Sounds" about="Short clicks for moves and warnings." on={s.sound} set={set('sound')} />
+          <Switch name="Voice" about="The coach reads AI moves, warnings and lesson steps aloud." on={s.voice} set={set('voice')} /></section>
         <section className="stack"><h2>AI wording for the coach</h2>
           <p>The coach works fully without this. With an AI service it can say the same checked facts in a more natural way. It never adds moves of its own: every move in its answer is compared with the engine's facts.</p>
           {ai === undefined ? <p className="muted">Checking…</p> : ai ? <Switch name={`Use ${ai[0].toUpperCase() + ai.slice(1)}`} about={ai === 'ollama' ? 'Runs on this computer.' : 'Your question and the facts about the position are sent to this service.'} on={s.useAi} set={set('useAi')} /> : <p className="notice">No AI service is set up. To add one, copy the file ".env.example" to ".env.local" in the app folder, fill in one service, and start the app again. Your key stays in that file and never reaches the browser.</p>}</section>

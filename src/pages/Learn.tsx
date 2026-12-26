@@ -7,7 +7,7 @@ import { LESSONS, lessonById, type Demo, type Lesson } from '../content/lessons.
 import { OPENINGS, openingById, PRINCIPLES, suggest, type Opening } from '../content/openings.ts'
 import { fenAfter, parseUci, toUci } from '../core/board.ts'
 import type { Mark, Square } from '../core/types.ts'
-import { newGame } from '../store/game.ts'
+import { newGame, withMove } from '../store/game.ts'
 import { recordCard, recordLesson, recordSkill } from '../store/record.ts'
 import { getState, setLive, setSettings, useStore } from '../store/state.ts'
 import { openingTrail } from '../content/names.ts'
@@ -24,6 +24,10 @@ import { useAsync } from '../ui/hooks.ts'
 import { sound } from '../ui/sound.ts'
 import { PLANS } from '../content/plans.ts'
 import { PlanList, PlanPage } from './Think.tsx'
+import { Guided, Varied } from './Course.tsx'
+import { AiButton, Recommend, spoken } from '../ui/Coach.tsx'
+import { say } from '../ui/voice.ts'
+import { tell } from '../coach/course.ts'
 import { MyStyle } from './MyStyle.tsx'
 import { MyList, numbered, OwnOpenings } from './Own.tsx'
 
@@ -109,6 +113,7 @@ function Openings() {
   const row = (o: Opening) => <li key={o.id}><button className="item" onClick={() => go(`learn/openings/${o.id}`)}><b>{o.name}</b><span>{o.what}</span><span className="side">{['', 'Good first choice', 'Some experience', 'Experienced'][o.level]}{ratingOf(o.id) && <><br /><b className="num">{ratingOf(o.id)!.total.toFixed(1)}</b> of 10</>}</span></button></li>
   return (
     <div className="stack" style={{ gap: 32 }}>
+      <Recommend side={side} onPlay={startWith} />
       <section className="stack"><h2>Help me choose</h2>
         <div className="row"><label>I play <select style={{ width: 'auto' }} value={side} onChange={(e) => { setSide(e.target.value as 'w' | 'b'); setAsked(true) }}><option value="w">White</option><option value="b">Black</option></select></label>
           <label>I like <select style={{ width: 'auto' }} value={taste} onChange={(e) => { setTaste(e.target.value); setAsked(true) }}><option value="">anything</option><option value="attacking">attacking</option><option value="solid">safe and solid</option><option value="simple">simple plans</option><option value="positional">slow strategy</option></select></label>
@@ -121,26 +126,30 @@ function Openings() {
   )
 }
 
+/** Opens the game setup with this opening chosen. */
+export const startWith = (o: Opening) => { setSettings({ color: o.side }); go(`play/new/${o.id}`) }
+
 function OpeningPage({ o }: { o: Opening }) {
-  const [tab, setTab] = useState<'learn' | 'practise'>('learn')
-  const [sure, setSure] = useState(false)
+  const [tab, setTab] = useState<'steps' | 'practise' | 'about'>('steps')
+  const [sure, setSure] = useState<string[] | null>(null)
   const line = useLine()
   const base = new Chess().fen()
   const { data: code } = useAsync(() => openingTrail(o.moves).then((t) => t.eco), [o.id])
   const main = useMemo(() => fenAfter(base, o.moves), [base, o])
   const show = (san: string[], title: string) => line.open({ fen: base, san, title })
   const note = line.line?.san === o.moves ? o.notes[line.at] : undefined
-  const play = () => { const s = getState().settings; setLive(newGame({ me: o.side, level: s.level, style: s.style, clock: s.clock, opening: o.id })); setSettings({ color: o.side }); go('play') }
+  const play = (moves: string[]) => { const s = getState().settings; setLive(moves.reduce((g, u) => withMove(g, u), newGame({ me: o.side, level: s.level, style: s.style, clock: s.clock, opening: o.id }))); setSettings({ color: o.side }); go('play') }
+  const askPlay = (moves: string[] = []) => (getState().live?.pgn ? setSure(moves) : play(moves))
   return (
     <Page wide title={o.name} lead={`${o.side === 'w' ? 'For White' : 'For Black'}. Family ${o.eco} in opening books${code && code !== o.eco ? `, this line is ${code}` : ''}.`} actions={<button onClick={() => go('learn/openings')}>All openings</button>}>
-      <Tabs label="View" value={tab} onChange={(t) => { line.close(); setTab(t) }} items={[['learn', 'Learn it'], ['practise', 'Practise the moves']]} />
-      {tab === 'practise' ? <Trainer o={o} /> : (
+      <Tabs label="View" value={tab} onChange={(t) => { line.close(); setTab(t) }} items={[['steps', 'Learn step by step'], ['practise', 'Practise'], ['about', 'About it']]} />
+      {tab === 'steps' ? <Guided o={o} onPractise={() => setTab('practise')} /> : tab === 'practise' ? <Varied o={o} onPlayOn={askPlay} /> : (
         <div className="study">
           <div className="hold"><Board fen={line.view?.fen ?? main} side={o.side} last={line.view?.uci} />
             {line.line ? <LineBar v={line} back="Close the line" /> : <p className="muted small">The position after the main moves.</p>}
             {note && <p className="notice"><Explained text={note} /></p>}</div>
           <div className="prose">
-            <section className="prose"><h2>What is it?</h2><p><Explained text={o.what} /></p><p className="num">{numbered(o.moves)}</p><div className="row"><button className="primary" onClick={() => show(o.moves, o.name)}><PlayIcon size={15} aria-hidden /> Go through the moves</button><button onClick={() => (getState().live?.pgn ? setSure(true) : play())}>Play a game with it</button></div></section>
+            <section className="prose"><h2>What is it?</h2><p><Explained text={o.what} /></p><p className="num">{numbered(o.moves)}</p><div className="row"><button className="primary" onClick={() => show(o.moves, o.name)}><PlayIcon size={15} aria-hidden /> Go through the moves</button><button onClick={() => askPlay()}>Play a game with it</button></div></section>
             <Marks o={o} />
             <section className="prose"><h2>Why play it?</h2><p><Explained text={o.why} /></p></section>
             <section className="prose"><h2>What is it trying to do?</h2><p><Explained text={o.goal} /></p></section>
@@ -151,7 +160,7 @@ function OpeningPage({ o }: { o: Opening }) {
           </div>
         </div>
       )}
-      {sure && <Confirm title="Leave your current game?" text="You have a game in progress. A new game throws it away." yes="Start new game" onYes={play} onClose={() => setSure(false)} />}
+      {sure && <Confirm title="Leave your current game?" text="You have a game in progress. A new game throws it away." yes="Start new game" onYes={() => play(sure)} onClose={() => setSure(null)} />}
     </Page>
   )
 }
@@ -184,6 +193,7 @@ export function Trainer({ o, onDone }: { o: Opening; onDone?: (ok: boolean) => v
     return () => clearTimeout(id)
   }, [n, mine, done, o.id, slips, onDone])
   const next = !done ? new Chess(fen).move(moves[n]) : null
+  const ai = () => { const t = tell(fen, toUci(next!), o.side, which === 0 ? o.notes[n + 1] : undefined); say(spoken('You play', next!.san, t)); setSlips(slips + 1); setSlip(''); setShow(false); setN(n + 1); sound('move') }
   const restart = (w = which) => { setWhich(w); setN(0); setSlip(''); setSlips(0); setShow(false); saved.current = false }
   const move = (uci: string) => {
     if (next && uci === toUci(next)) { setSlip(''); setShow(false); setN(n + 1); sound('move'); return }
@@ -201,7 +211,7 @@ export function Trainer({ o, onDone }: { o: Opening; onDone?: (ok: boolean) => v
         {note && <p className="notice"><Explained text={note} /></p>}
         {slip && !done && <p className="notice bad" role="status">{slip} Think about the centre, your pieces and your king.</p>}
         {show && next && <p className="notice">The move is <b>{next.san}</b> ({moveWords(next.san)}).</p>}
-        <div className="row">{!done && mine && <button onClick={() => { setShow(true); setSlips(slips + 1) }}>Show me the move</button>}<button className={cx(done && 'primary')} onClick={() => restart()}>Start again</button></div>
+        <div className="row">{!done && mine && <AiButton onClick={ai} />}{!done && mine && <button onClick={() => { setShow(true); setSlips(slips + 1) }}>Show me the move</button>}<button className={cx(done && 'primary')} onClick={() => restart()}>Start again</button></div>
         {done && <p className="muted">This opening will come back in your daily training when it is time to repeat it.</p>}
       </div></div>
   )

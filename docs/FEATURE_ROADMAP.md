@@ -7,6 +7,9 @@
 | Play | Three levels, five styles, clock, take back, draw, resign, every rule of chess |
 | Coach | Explains both sides' moves, warns before a mistake, three-step hints, questions and answers, shows its evidence |
 | Openings | Plan, advantages, disadvantages, mark out of 10, practice, your own openings with an engine check |
+| Opening courses | 139 lines in 3 phases, a reason and arrows for every move, "if they play this, you play that", an opponent who changes moves |
+| AI partner | "AI move" on the game, opening, puzzle and endgame boards, with the reason, arrows and book name. "Recommended for you now" with a plan for opening, middlegame and endgame |
+| Voice | Reads explanations aloud. Questions by voice where the browser supports it |
 | Middlegame | Tactics, positional lessons, 16 "Think it through" lessons, checkmates in 1 to 5 moves |
 | Endgame | Basic checkmates and endings, played against Stockfish |
 | Masters | Checked games, guess the move, playing styles, your own style |

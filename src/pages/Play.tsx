@@ -6,6 +6,7 @@ import { ask, type Answer } from '../coach/ask.ts'
 import { assessMove, type Assessment } from '../coach/assess.ts'
 import { briefing, explainOpponentMove, type Brief } from '../coach/brief.ts'
 import { aiProvider, reword } from '../coach/llm.ts'
+import { OPENINGS } from '../content/openings.ts'
 import { openingName } from '../content/names.ts'
 import { findOpening } from '../store/openings.ts'
 import { balance, fenAfter, NAME, pieces, toUci, VALUE } from '../core/board.ts'
@@ -21,15 +22,22 @@ import { Evidence } from '../ui/Evidence.tsx'
 import { Claims, LineBar, NOTHING, useLine, type Drawing } from '../ui/Claims.tsx'
 import { sound } from '../ui/sound.ts'
 import { Setup } from './Setup.tsx'
+import { nextSteps, pickReply, tell, type Told } from '../coach/course.ts'
+import { AiButton, GamePlan, MicButton, MoveReason, ReadAloud, spoken, VoiceSwitch } from '../ui/Coach.tsx'
+import { hush, quiet, say } from '../ui/voice.ts'
 
 export function Play({ route }: { route: string[] }) {
   const live = useStore((s) => s.live)
-  if (!live || route[0] === 'new') return <Setup />
+  if (!live || route[0] === 'new') return <Setup key={route[1]} pick={route[1]} />
   return <Table key={live.id} game={live} />
 }
 
 const STANCE = { attack: 'Attack', defend: 'Defend', exchange: 'Trade pieces', improve: 'Improve your position' }
 type Tab = 'coach' | 'ask' | 'moves'
+/** A move the AI partner played for you, with everything needed to explain it again. */
+interface Partner { ply: number; san: string; told: Told; book?: string; then?: string }
+/** Which answers the opponent already gave, so a new game or a step back brings another one. */
+const given = new Map<string, Record<string, number>>()
 interface Chat { q: string; a?: Answer; ai?: string; note?: string; error?: string }
 
 function Table({ game }: { game: LiveGame }) {
@@ -40,6 +48,7 @@ function Table({ game }: { game: LiveGame }) {
   const me = game.me
   const mine = chess.turn() === me
 
+  const plan = useMemo(() => (game.opening && !game.startFen ? findOpening(game.opening) : undefined), [game.opening, game.startFen])
   const [flip, setFlip] = useState(false)
   const [tab, setTab] = useState<Tab>('coach')
   const [ending, setEnding] = useState<Ending | null>(() => endingOf(chess))
@@ -58,6 +67,8 @@ function Table({ game }: { game: LiveGame }) {
   const [notice, setNotice] = useState('')
   const [opening, setOpening] = useState('')
   const [chat, setChat] = useState<Chat[]>([])
+  const [partner, setPartner] = useState<Partner | null>(null)
+  const helped = useRef(false)
   const line = useLine()
   const since = useRef(performance.now())
   const checking = useRef<AbortController | null>(null)
@@ -81,7 +92,9 @@ function Table({ game }: { game: LiveGame }) {
     void (async () => {
       try {
         if (!mine) {
-          const [uci] = await Promise.all([chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise((r) => setTimeout(r, 650))])
+          const known = plan ? nextSteps(plan, fen) : []
+          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise((r) => setTimeout(r, helped.current ? 2600 : 650)), helped.current ? quiet() : null])
+          helped.current = false
           if (stop.signal.aborted) return
           sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
           setLive(withMove(game, uci, performance.now() - since.current))
@@ -90,7 +103,10 @@ function Table({ game }: { game: LiveGame }) {
           const b = await briefing(coachEngine, fen, me, opt)
           if (stop.signal.aborted) return
           setBrief(b); setScore(b.analysis.lines[0]?.score ?? null)
-          setTheirs(last ? { san: last.san, claims: await explainOpponentMove(coachEngine, last.before, last.uci, me, { ...opt, depth: 11 }) } : null)
+          const claims = last ? await explainOpponentMove(coachEngine, last.before, last.uci, me, { ...opt, depth: 11 }) : []
+          if (stop.signal.aborted) return
+          setTheirs(last ? { san: last.san, claims } : null)
+          if (last) say(`Your opponent played ${last.san}. ${claims[0]?.text ?? ''}`)
         }
       } catch (e) { if (!(e instanceof Cancelled) && !stop.signal.aborted) setTrouble(e instanceof Error ? e.message : 'The chess engine had a problem.') }
     })()
@@ -101,7 +117,7 @@ function Table({ game }: { game: LiveGame }) {
 
   const commit = (uci: string, a: Assessment | null) => {
     const spent = performance.now() - since.current
-    setPending(null); setDrawing(NOTHING); setMineNote(a); setTheirs(null); setRedo([]); setNotice('')
+    hush(); setPending(null); setDrawing(NOTHING); setMineNote(a); setTheirs(null); setRedo([]); setNotice('')
     if (a) setScore(a.score)
     sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
     const next = withMove({ ...game, warned: game.warned + (a?.severity === 'danger' ? 1 : 0), ...(a && a.severity !== 'none' && { seen: [...(game.seen ?? []), a] }) }, uci, spent)
@@ -115,13 +131,25 @@ function Table({ game }: { game: LiveGame }) {
     setPending({ uci, fen: fenAfter(fen, [uci]), warn: null })
     try {
       const a = await assessMove(coachEngine, fen, uci, { signal: stop.signal, urgent: true })
-      if (a.severity === 'danger' || (a.severity === 'care' && s.warnings === 'all')) { sound('warn'); setTab('coach'); setPending({ uci, fen: fenAfter(fen, [uci]), warn: a }); setDrawing({ arrows: a.claims.flatMap((c) => c.arrows ?? []).slice(0, 2), marks: a.claims.flatMap((c) => c.marks ?? []) }) } else commit(uci, a)
+      if (a.severity === 'danger' || (a.severity === 'care' && s.warnings === 'all')) { sound('warn'); say(`Wait. Look at ${a.san} again. ${a.headline}.`); setTab('coach'); setPending({ uci, fen: fenAfter(fen, [uci]), warn: a }); setDrawing({ arrows: a.claims.flatMap((c) => c.arrows ?? []).slice(0, 2), marks: a.claims.flatMap((c) => c.marks ?? []) }) } else commit(uci, a)
     } catch (e) { if (!(e instanceof Cancelled)) commit(uci, null) }
+  }
+  /** The AI partner plays the next move for you: from the opening book while it lasts, then the engine's best move. */
+  const aiMove = () => {
+    const book = plan ? nextSteps(plan, fen)[0] : undefined
+    const uci = book?.uci ?? top?.uci
+    if (!uci || !free || !mine) return
+    const san = new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san
+    const told = tell(fen, uci, me, book?.note)
+    const rest = book ? [] : top!.line.slice(1, 3)
+    const p: Partner = { ply: history.length, san, told, book: book && `${plan!.name}${book.line.phase > 1 ? `: ${book.line.name}` : ', main line'}`, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
+    helped.current = true; setTab('coach'); setPartner(p); commit(uci, null)
+    say(`${spoken('AI played', san, told)} ${p.then ?? ''}`)
   }
   const dropPending = () => { checking.current?.abort(); setPending(null); setDrawing(NOTHING); line.close() }
 
   const undo = () => {
-    dropPending(); setPast(null); setMineNote(null); setTheirs(null)
+    hush(); setPartner(null); dropPending(); setPast(null); setMineNote(null); setTheirs(null)
     const n = ending ? (mine ? 2 : 1) : mine ? 2 : 1
     const { game: g, undone } = takeBack(game, n)
     setEnding(null); setRedo([...undone, ...redo]); setLive(g)
@@ -149,7 +177,7 @@ function Table({ game }: { game: LiveGame }) {
     try {
       const ctx = { fen, me, history }
       const a = await ask(coachEngine, q, ctx)
-      put({ a })
+      put({ a }); say(a.claims.map((x) => x.text).join(' '))
       if (s.useAi && await aiProvider()) { const r = await reword(q, a, ctx); put('text' in r ? { ai: r.text } : { note: r.problem }) }
     } catch (e) { put({ error: e instanceof Error ? e.message : 'Something went wrong. Please ask again.' }) }
   }
@@ -159,12 +187,11 @@ function Table({ game }: { game: LiveGame }) {
   const free = !line.view && past === null && !pending && !ending
   const top = brief?.candidates[0]
   const hintDraw: Drawing = hint && top && free ? { arrows: hint > 1 ? [{ from: top.uci.slice(0, 2) as Square, to: top.uci.slice(2, 4) as Square, tone: 'good' }] : [], marks: [{ square: top.uci.slice(0, 2) as Square, tone: 'good' }] } : NOTHING
-  const show = drawing !== NOTHING ? drawing : hintDraw
+  const by = partner && history[partner.ply]?.san === partner.san && history.length - partner.ply <= 2 ? partner : null
+  const show = drawing !== NOTHING ? drawing : by && !mine ? by.told : hintDraw
   const side: Color = flip ? (me === 'w' ? 'b' : 'w') : me
   const oppo = { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
-  const plan = game.opening ? findOpening(game.opening) : undefined
-  const book = plan && plan.moves.slice(0, history.length).every((m, i) => m === history[i].san) ? plan : undefined
-  const nextBook = book && mine ? book.moves[history.length] : undefined
+  const bookStep = plan && mine ? nextSteps(plan, fen)[0] : undefined
 
   return (
     <main className="table" id="main" tabIndex={-1}>
@@ -180,6 +207,7 @@ function Table({ game }: { game: LiveGame }) {
           <div className={cx('row tools', pending?.warn && 'waiting')}>
             <button onClick={undo} disabled={history.length < (me === 'w' ? 1 : 2) || (!!ending && ending.reason === 'time ran out')}><Undo2 size={16} aria-hidden /> <span className="long">Take back</span><span className="short" aria-hidden>Back</span></button>
             <button onClick={again} disabled={!redo.length || !!ending}><Redo2 size={16} aria-hidden /> Redo</button>
+            <AiButton onClick={aiMove} disabled={!mine || !free || (!bookStep && !top)} />
             <button onClick={() => setHint(Math.min(3, hint + 1))} disabled={!top || !free}><Lightbulb size={16} aria-hidden /> Hint</button>
             <button onClick={() => setFlip(!flip)}><FlipVertical2 size={16} aria-hidden /> <span className="long">Turn board</span><span className="short" aria-hidden>Turn</span></button>
             <button onClick={() => void offer()} disabled={!mine || !!ending}><Handshake size={16} aria-hidden /> <span className="long">Offer draw</span><span className="short" aria-hidden>Draw</span></button>
@@ -191,7 +219,7 @@ function Table({ game }: { game: LiveGame }) {
       </section>
 
       <aside className="panel" aria-label="Coach">
-        <Tabs label="Coach panel" value={tab} onChange={setTab} items={[['coach', 'Coach'], ['ask', 'Ask'], ['moves', 'Moves']]} />
+        <div className="row between"><Tabs label="Coach panel" value={tab} onChange={setTab} items={[['coach', 'Coach'], ['ask', 'Ask'], ['moves', 'Moves']]} /><VoiceSwitch /></div>
         {tab === 'coach' && (
           <div className="panel-body" aria-live="polite">
             {trouble && <div className="notice bad"><p>{trouble}</p><button onClick={() => setRetry(retry + 1)}>Try again</button></div>}
@@ -199,11 +227,13 @@ function Table({ game }: { game: LiveGame }) {
               : pending?.warn ? <Warning a={pending.warn} onBack={dropPending} onPlay={() => { line.close(); commit(pending.uci, pending.warn) }} onInstead={(u) => { dropPending(); void assessMove(coachEngine, fen, u).then((a) => commit(u, a)).catch(() => commit(u, null)) }} draw={setDrawing} play={line.open} />
                 : <>
                   {hint > 0 && top && <Hint step={hint} best={top} onMore={() => setHint(hint + 1)} play={() => line.open({ fen, san: top.line.slice(0, 6) })} />}
-                  {mineNote && !brief?.urgent && <section className="block"><h2>Your move: {mineNote.san} <QualityTag q={mineNote.quality} /></h2>{mineNote.severity !== 'none' && <p><b>{mineNote.headline}.</b></p>}<Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} />{mineNote.severity !== 'none' && <Evidence a={mineNote} />}</section>}
+                  {by && <MoveReason who="AI played" san={by.san} told={by.told} book={by.book ? <>From the book: {by.book}.</> : <>Chosen by Stockfish, the chess engine.{by.then && ` ${by.then}`}</>}>{mine && <button className="line-btn" onClick={() => setDrawing(by.told)}>Show the arrows</button>}</MoveReason>}
+                  {mineNote && !by && !brief?.urgent && <section className="block"><h2>Your move: {mineNote.san} <QualityTag q={mineNote.quality} /></h2>{mineNote.severity !== 'none' && <p><b>{mineNote.headline}.</b></p>}<Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} />{mineNote.severity !== 'none' && <Evidence a={mineNote} />}</section>}
                   {theirs && theirs.claims.length > 0 && <section className="block"><h2>Your opponent played {theirs.san}</h2>{s.detail === 'simple' && <p className="muted small">{cap(moveWords(theirs.san))}</p>}<Claims claims={theirs.claims} draw={setDrawing} play={line.open} /></section>}
                   {!mine ? <Busy>Your opponent is thinking</Busy> : !brief ? <Busy>The coach is looking at the position</Busy> : <>
-                    {nextBook && <section className="block"><h2>{plan!.name}</h2><p>The next move in this opening is <b>{nextBook}</b> ({moveWords(nextBook)}).{plan!.notes[history.length + 1] && <> <Explained text={plan!.notes[history.length + 1]} /></>}</p></section>}
-                    {history.length === 0 && !nextBook && <section className="block"><h2>Your first move</h2><p>Start in the centre. Moving the pawn in front of your king or queen two squares opens the way for your pieces.</p></section>}
+                    {plan && history.length < 2 && OPENING_PLANS.has(plan.id) && <section className="block"><h2>Our plan: {plan.name}</h2><GamePlan o={plan} /></section>}
+                    {bookStep && <section className="block"><h2>{plan!.name}{bookStep.line.phase > 1 && <span className="muted small"> {bookStep.line.name}</span>}</h2><p>The next move in this opening is <b>{bookStep.san}</b> ({moveWords(bookStep.san)}).{bookStep.note && <> <Explained text={bookStep.note} /></>}</p></section>}
+                    {history.length === 0 && !bookStep && <section className="block"><h2>Your first move</h2><p>Start in the centre. Moving the pawn in front of your king or queen two squares opens the way for your pieces.</p></section>}
                     <section className="block"><h2>What to do now: {STANCE[brief.stance]}</h2><p><Explained text={brief.stanceWhy} /></p><Claims claims={s.detail === 'simple' ? brief.plan.slice(0, 2) : brief.plan} draw={setDrawing} plain={s.detail === 'simple'} /></section>
                     {s.detail === 'simple' && brief.plan.length > 2 && <More title="One more idea"><Claims claims={brief.plan.slice(2)} draw={setDrawing} plain /></More>}
                     <More title="Moves worth thinking about" key={fen}><Candidates b={brief} simple={s.detail === 'simple'} draw={setDrawing} play={line.open} /></More>
@@ -225,6 +255,13 @@ function Table({ game }: { game: LiveGame }) {
 }
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
+const OPENING_PLANS = new Set(OPENINGS.map((o) => o.id))
+/** While the opponent knows the book it changes its answer from game to game. */
+function bookReply(fen: string, steps: ReturnType<typeof nextSteps>): string {
+  const had = given.get(fen) ?? {}; const s = pickReply(steps, had)
+  given.set(fen, { ...had, [s.san]: (had[s.san] ?? 0) + 1 })
+  return s.uci
+}
 
 function useClock(g: LiveGame, paused: boolean, turn: Color, out: (loser: Color) => void) {
   const [left, setLeft] = useState(g.left)
@@ -318,12 +355,12 @@ function AskPanel({ chat, onAsk, draw, play }: { chat: Chat[]; onAsk: (q: string
             {c.error ? <p className="notice bad">{c.error}</p> : !c.a ? <Busy>Checking the position</Busy> : <>
               {c.ai && <p className="ai">{c.ai}</p>}
               {c.ai ? <details className="more"><summary>The checked facts behind this answer</summary><Claims claims={c.a.claims} draw={draw} play={play} /></details> : <Claims claims={c.a.claims} draw={draw} play={play} />}
-              {c.note && <p className="muted small">{c.note}</p>}</>}
+              {c.note && <p className="muted small">{c.note}</p>}<ReadAloud text={c.ai ?? c.a.claims.map((x) => x.text).join(' ')} /></>}
           </div>))}
         <div ref={endRef} />
       </div>
       <div className="chips">{QUESTIONS.map((x) => <button key={x} disabled={waiting} onClick={() => send(x)}>{x}</button>)}</div>
-      <form onSubmit={(e) => { e.preventDefault(); if (!waiting) send(q) }}><label className="sr" htmlFor="ask">Your question</label><input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask the coach…" autoComplete="off" maxLength={300} /><button className="primary" disabled={!q.trim() || waiting}>Ask</button></form>
+      <form onSubmit={(e) => { e.preventDefault(); if (!waiting) send(q) }}><label className="sr" htmlFor="ask">Your question</label><input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask the coach…" autoComplete="off" maxLength={300} /><MicButton disabled={waiting} onText={(t) => { setQ(t); send(t) }} /><button className="primary" disabled={!q.trim() || waiting}>Ask</button></form>
     </div>
   )
 }
