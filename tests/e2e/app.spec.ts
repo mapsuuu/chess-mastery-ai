@@ -1,0 +1,145 @@
+import { readFileSync } from 'node:fs'
+import { expect, fen, move, myTurn, open, setLive, test } from './helpers.ts'
+
+const SCREENS = ['', 'play/new', 'daily', 'learn/openings', 'learn/openings/italian', 'learn/openings/new', 'learn/middlegame', 'learn/endgame', 'learn/style', 'more', 'learn/tactics', 'learn/tactics/decoy', 'learn/positional/outposts', 'learn/endgame/lucena', 'learn/words', 'puzzles', 'puzzles/m1', 'puzzles/own', 'masters', 'masters/tal', 'masters/tal-larsen', 'review', 'books', 'progress', 'settings', 'lab', 'nonsense']
+test('every screen opens on a computer and a phone, in both themes, without sideways scrolling', async ({ page }) => {
+  await open(page)
+  for (const [w, h] of [[1920, 1080], [1366, 740], [1024, 768], [820, 1180], [740, 360], [412, 915], [320, 568]]) { await page.setViewportSize({ width: w, height: h }); for (const s of SCREENS) {
+    await page.goto(`/#/${s}`); await expect(page.locator('h1')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${s} at ${w}`).toBeLessThanOrEqual(0)
+  } }
+  await page.goto('/#/settings'); await page.getByText('Light', { exact: true }).click(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})
+
+test('works offline after the first visit, engine included', async ({ page, context }) => {
+  await open(page); await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => page.evaluate(async () => { const k = (await caches.keys())[0]; return k ? (await (await caches.open(k)).keys()).length : 0 })).toBeGreaterThan(30)
+  await context.setOffline(true); await page.reload(); await page.goto('/#/play/new'); await page.getByText('Start the game').click(); await myTurn(page)
+  await move(page, 'd2', 'd4'); await expect(page.getByText('Your opponent played')).toBeVisible({ timeout: 20000 })
+  await page.goto('/#/puzzles/fork'); await expect(page.getByText(/to move\./)).toBeVisible(); await page.goto('/#/masters/morphy-opera'); await expect(page.getByText('first key moment')).toBeVisible()
+  await context.setOffline(false)
+})
+
+test('a game survives 20 restarts, and a backup brings everything back', async ({ page }) => {
+  await open(page); await setLive(page, { pgn: '1. e4 e5 2. Nf3 Nc6' }); await myTurn(page); const f = await fen(page)
+  for (let i = 0; i < 20; i++) { await page.reload(); await expect.poll(() => fen(page)).toBe(f) }
+  await page.goto('/#/settings'); const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('Save a backup').click()]); const path = (await dl.path())!
+  expect(JSON.parse(readFileSync(path, 'utf8')).kv.live.pgn).toContain('Nc6')
+  await setLive(page, { pgn: '1. d4 d5' }); await expect.poll(() => fen(page)).toContain('3p4/3P4')
+  await page.goto('/#/settings'); await page.locator('.filebtn input').setInputFiles(path); await page.locator('dialog').getByText('Replace', { exact: true }).click(); await page.waitForTimeout(800)
+  await page.goto('/#/play'); await expect.poll(() => fen(page)).toBe(f)
+  await page.goto('/#/settings'); await page.locator('.filebtn input').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await page.locator('dialog').getByText('Replace', { exact: true }).click(); await expect(page.getByText('Nothing was changed')).toBeVisible()
+})
+
+test('puzzle: a wrong move is explained, the solution can be played, the result is stored', async ({ page }) => {
+  await open(page, 'puzzles/m1'); await expect(page.getByText('Find checkmate in one').or(page.getByText('Give checkmate in one'))).toBeVisible()
+  await page.getByText('Show the solution').click(); await expect(page.getByText('It ends in checkmate.')).toBeVisible(); await page.getByText('Next puzzle').click()
+  await page.getByText('Pick from four').click(); await expect(page.locator('.options button')).toHaveCount(4)
+  await page.goto('/#/puzzles'); await expect(page.getByText('0 of your last 1 puzzles')).toBeVisible()
+})
+
+test('master game stops at the key move, hides it, and explains it after the guess', async ({ page }) => {
+  await open(page, 'masters/morphy-opera'); await page.getByText('Go to the first key moment').click(); await expect(page.getByText('What would Morphy play here?')).toBeVisible()
+  await page.getByText('All moves').click(); await expect(page.locator('.moves-inline')).not.toContainText('Nxb5')
+  await move(page, 'c3', 'b5'); await expect(page.getByText('You found it!')).toBeVisible({ timeout: 10000 }); await expect(page.getByText('When it would not work:')).toBeVisible()
+  await expect(page.getByText('What if the defender chooses differently?')).toBeVisible(); await expect(page.locator('.list .item').first()).toBeVisible({ timeout: 15000 })
+})
+
+test('opening trainer and lesson checks', async ({ page }) => {
+  await open(page, 'learn/openings/italian'); await page.getByText('Practise the moves').click(); await move(page, 'd2', 'd4'); await expect(page.getByText('d4 is not the move')).toBeVisible()
+  await move(page, 'e2', 'e4'); await expect(page.getByText('Play move 2')).toBeVisible(); 
+  await page.goto('/#/learn/positional/isolated'); await page.getByText('Three quick questions first').click(); await expect(page.getByText('Exercise 1 of 3')).toBeVisible()
+  await page.locator('[data-square=e4]').click(); await expect(page.locator('.notice').filter({ hasText: 'The answer is' })).toBeVisible()
+})
+
+test('daily training shows six parts and records progress', async ({ page }) => {
+  await open(page, 'daily'); await expect(page.locator('.list li')).toHaveCount(6); await page.getByText('Start training').click()
+  for (let i = 0; i < 3; i++) { await page.getByText('Show the solution').click(); await page.getByRole('button', { name: /^(Next|Finish)$/ }).click() }
+  await expect(page.getByText('0 of 3 right')).toBeVisible(); await page.goto('/#/'); await expect(page.getByText('1 of 6 parts done')).toBeVisible()
+})
+
+test('books: add a PDF, ask, read the page, play its game, remove it', async ({ page }) => {
+  await open(page, 'books'); await page.locator('input[type=file]').setInputFiles(['test-reports/tmp/strategy.pdf', 'test-reports/tmp/games.pdf', 'test-reports/tmp/tricky.pdf'])
+  await expect(page.getByText('Plans for Beginners')).toBeVisible({ timeout: 20000 }); await expect(page.getByText('Pins and Forks')).toBeVisible({ timeout: 20000 })
+  await page.getByLabel('Question or words to find').fill('When should I trade queens?'); await page.keyboard.press('Enter'); await expect(page.locator('blockquote').first()).toContainText('page 2')
+  await page.getByLabel('Question or words to find').fill('Sicilian Dragon theory'); await page.keyboard.press('Enter'); await expect(page.getByText('I could not find an answer')).toBeVisible()
+  await page.locator('.item').filter({ has: page.getByText('games', { exact: true }) }).click(); await page.getByRole('button', { name: /^Games/ }).last().click(); await page.getByLabel('Next move').click(); await expect.poll(() => fen(page)).toContain('4P3')
+  await page.getByRole('button', { name: 'Remove' }).click(); await page.locator('dialog').getByText('Remove', { exact: true }).click(); await expect(page.getByText('Your library')).toBeVisible(); await expect(page.locator('.item')).toHaveCount(2)
+  await page.locator('input[type=file]').setInputFiles({ name: 'bad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') }); await expect(page.getByText('not a readable PDF')).toBeVisible()
+})
+
+test('analysis board loads games and positions, and refuses broken ones', async ({ page }) => {
+  await open(page, 'lab'); const box = page.getByLabel('PGN or FEN text'); const load = page.getByText('Load it')
+  await box.fill('1. e4 e5 2. Ke7'); await load.click(); await expect(page.getByRole('alert')).toContainText('could not be read')
+  await box.fill('8/8/8/8/8/8/8/8 w - - 0 1'); await load.click(); await expect(page.getByRole('alert')).toContainText('not possible')
+  await box.fill('1. e4 e5 2. Nf3 Nc6'); await load.click(); await page.getByLabel('To the end').click(); await expect.poll(() => fen(page)).toContain('2n5'); await expect(page.locator('.candidates li')).toHaveCount(3, { timeout: 20000 })
+})
+
+test('make an own opening, see its mark, save it, practise it and play it', async ({ page }) => {
+  await open(page, 'learn/openings/new')
+  await move(page, 'e2', 'e4'); const list = page.locator('.study .stack > .num'); await expect(list).toHaveText(/^1\. e4 \S+$/, { timeout: 15000 }); await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByText('The engine plays the other side').click()
+  for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4']]) await move(page, a, b)
+  await expect(list).toHaveText('1. e4 e5 2. Nf3 Nc6 3. Bc4'); await expect(page.getByText('This is known as')).toContainText('Italian Game'); await expect(page.getByText('out of 10 for soundness')).toBeVisible({ timeout: 20000 })
+  await page.getByLabel('Name your opening').fill('My quiet storm'); await page.getByRole('button', { name: 'Save it' }).click(); await expect(page.locator('h1')).toHaveText('My quiet storm')
+  await move(page, 'e2', 'e4'); await expect(page.getByText('Play move 2 for White')).toBeVisible()
+  await page.getByText('Play a game with it').click(); await expect(page.getByText('The next move in this opening is')).toBeVisible({ timeout: 20000 })
+  await page.goto('/#/learn/openings'); await expect(page.getByText('My quiet storm')).toBeVisible(); await page.reload(); await expect(page.getByText('My quiet storm')).toBeVisible()
+})
+
+test('ratings, game phases and long checkmates are easy to find', async ({ page }) => {
+  await open(page, 'learn/openings/italian'); await expect(page.getByText('Learner rating')).toBeVisible(); await expect(page.getByText('Weak sides')).toBeVisible()
+  await page.goto('/#/learn/middlegame'); await expect(page.getByText('Mate in 4', { exact: true })).toBeVisible(); await page.getByText('Mate in 5 or more', { exact: true }).click(); await expect(page.locator('h1')).toHaveText('Mate in five or more'); await expect(page.getByText(/to move\./)).toBeVisible()
+  await page.goto('/#/learn/style'); await page.getByText('Mikhail Tal').first().click(); await expect(page.getByText('Three habits to borrow')).toBeVisible(); await expect(page.getByText('This needs 5 finished games')).toBeVisible()
+})
+
+test('on a phone the warning buttons and the board are on screen together', async ({ page }) => {
+  test.setTimeout(150_000)
+  for (const [width, height] of [[360, 640], [390, 844], [320, 568], [768, 1024], [740, 360]]) {
+    await page.setViewportSize({ width, height }); await open(page).catch(() => page.goto('/#/play'))
+    await setLive(page, { startFen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1' }); await myTurn(page)
+    await page.locator('.board').scrollIntoViewIfNeeded(); await move(page, 'f3', 'f6')
+    const back = page.getByRole('button', { name: 'Take it back' }); await expect(back).toBeVisible({ timeout: 15000 })
+    // The reason is on screen too: in the card, or in the bar on short phones.
+    if (height > width) expect(await page.getByText(/^This loses your queen/).evaluateAll((xs, h) => xs.some((x) => { const r = x.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= h && x.contains(document.elementFromPoint(r.x + 5, r.y + 5)) }), height), `reason at ${width}x${height}`).toBe(true)
+    if (width > height) await back.scrollIntoViewIfNeeded()
+    for (const b of [back, page.getByRole('button', { name: /anyway/ })]) {
+      const x = (await b.boundingBox())!; expect(x.y + x.height, `${width}x${height}`).toBeLessThanOrEqual(height); expect(x.y).toBeGreaterThanOrEqual(0)
+      // Nothing may lie on top of it, the menu included.
+      expect(await b.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })).toBe(true)
+    }
+    await back.click()
+  }
+})
+
+test('a scanned book without readable text is refused in plain words', async ({ page, browser }) => {
+  const other = await (await browser.newContext()).newPage()
+  // A page that is only a picture, like a scan.
+  await other.setContent('<canvas id="c" width="900" height="1200"></canvas>')
+  const src = await other.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 1200); g.fillStyle = '#000'; g.font = '40px serif'; g.fillText('1. e4 e5 2. Nf3 Nc6', 80, 200); return c.toDataURL('image/jpeg') })
+  await other.setContent('<img style="width:100%" src="' + src + '">'); const pdf = await other.pdf()
+  await open(page, 'books')
+  await page.locator('input[type=file]').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: pdf })
+  await expect(page.getByText(/only pictures and no readable text/)).toBeVisible({ timeout: 20000 })
+  await page.locator('input[type=file]').setInputFiles({ name: 'broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 nothing here') })
+  await expect(page.getByText(/broken|damaged|not a PDF|could not be (read|opened)/i).first()).toBeVisible({ timeout: 20000 })
+})
+
+test('damaged saved data never locks a screen', async ({ page }) => {
+  await open(page); await setLive(page, { pgn: '1. e4 e5 2. Ke8 nonsense' })
+  await expect(page.getByText('damaged and cannot be opened')).toBeVisible(); await expect(page.locator('h1')).not.toHaveText(/went wrong/)
+  await expect(page.getByRole('button', { name: /Start|Play/ }).first()).toBeVisible()
+  // A broken backup is refused, and the settings stay as they were.
+  await page.goto('/#/settings'); await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"') })
+  await expect(page.getByText('This file is not a Chess Mastery backup.')).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles({ name: 'y.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}') })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Nothing was changed.')).toBeVisible()
+})
+
+test('pages left behind by an interrupted book import are ignored', async ({ page }) => {
+  await open(page, 'books')
+  await page.evaluate(() => new Promise<void>((res) => { const r = indexedDB.open('chess-mastery', 1); r.onsuccess = () => { const t = r.result.transaction('chunks', 'readwrite'); t.objectStore('chunks').put({ id: 'gone:00001', book: 'gone', page: 1, chapter: '', text: 'A fork attacks two pieces at once.' }); t.oncomplete = () => { r.result.close(); res() } } }))
+  await page.reload()
+  await expect(page.getByText('No books yet')).toBeVisible()
+})

@@ -1,0 +1,2 @@
+# The Windows start file needs Windows line endings.
+*.cmd text eol=crlf

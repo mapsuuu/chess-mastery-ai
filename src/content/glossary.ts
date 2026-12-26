@@ -1,0 +1,70 @@
+// Every chess word the app uses, in plain English. Used by the coach and the word list in the Academy.
+export const GLOSSARY: Record<string, string> = {
+  'back rank': 'The row where your pieces start. A king stuck there behind its own pawns can be mated by a rook or queen.',
+  'backward pawn': 'A pawn that has fallen behind its neighbours, so no pawn can protect it, and that cannot safely step forward.',
+  'bad bishop': 'A bishop blocked by its own pawns, because they stand on squares of its colour.',
+  'battery': 'Two pieces lined up on the same line, such as a queen behind a bishop, so they work together.',
+  'blunder': 'A very bad move that throws away a lot, such as a piece or the game.',
+  'candidate move': 'A move worth thinking about seriously. Strong players pick two or three before they calculate.',
+  'castling': 'A special move: the king steps two squares towards a rook and the rook jumps over it. It makes the king safe. You may not castle out of, through, or into check, or after the king or that rook has moved.',
+  'centre': 'The four middle squares: d4, e4, d5 and e5. Pieces near them reach more of the board.',
+  'check': 'An attack on the king. It must be answered at once.',
+  'checkmate': 'The king is attacked and has no way out. The game is over.',
+  'clearance': 'Moving a piece out of the way so another one can use its square or line.',
+  'compensation': 'What you get in return for giving up material, such as an attack or more active pieces.',
+  'decoy': 'Forcing an enemy piece to go to a bad square, often by offering it something to capture.',
+  'deflection': 'Forcing a defender away from the thing it is guarding.',
+  'development': 'Bringing your pieces off their starting squares and into the game.',
+  'discovered attack': 'One piece moves away and opens a line for the piece behind it to attack.',
+  'double attack': 'One move that makes two threats at once.',
+  'doubled pawns': 'Two pawns of the same colour on the same file. They cannot protect each other.',
+  'en passant': 'French for "in passing". If a pawn moves two squares and lands beside your pawn, you may capture it as if it had moved only one. You must do it straight away.',
+  'endgame': 'The last part of the game, when few pieces are left. The king becomes a fighting piece.',
+  'exchange': 'Trading pieces. "Winning the exchange" means getting a rook for a bishop or knight.',
+  'exchange sacrifice': 'Giving a rook for a bishop or knight on purpose, to gain something else.',
+  'fen': 'One line of text that describes a chess position exactly.',
+  'file': 'A column of the board, named a to h.',
+  'fork': 'One piece attacks two or more targets at once.',
+  'gambit': 'An opening where you offer a pawn or piece to gain time or space.',
+  'half-open file': 'A file where only your opponent has a pawn. Your rook can press on it.',
+  'hanging piece': 'A piece that can be captured for free, or for less than it is worth.',
+  'initiative': 'Having the threats, so your opponent must keep answering you.',
+  'interference': 'Putting a piece between two enemy pieces so they no longer protect each other.',
+  'isolated pawn': 'A pawn with no friendly pawns on the files next to it. Only pieces can protect it.',
+  'king safety': 'How well your king is protected from attack.',
+  'lucena position': 'The most important winning position in rook endings. You win by "building a bridge" with your rook.',
+  'material': 'The total value of the pieces: pawn 1, knight 3, bishop 3, rook 5, queen 9.',
+  'middlegame': 'The part of the game after development, when plans and attacks happen.',
+  'minority attack': 'Advancing fewer pawns against more pawns, to leave your opponent with a weak one.',
+  'open file': 'A file with no pawns at all. Rooks love them.',
+  'opposition': 'Two kings face each other with one square between them. The side that does NOT have to move has the advantage.',
+  'outpost': 'A safe advanced square for a piece, guarded by your pawn, that no enemy pawn can attack.',
+  'passed pawn': 'A pawn with no enemy pawns in front of it, on its own file or the files next to it.',
+  'pawn chain': 'Pawns linked on a diagonal, each protecting the next. The base is its weak point.',
+  'pawn structure': 'The shape your pawns make. It decides which squares are strong and what plans make sense.',
+  'pgn': 'The standard text format for saving chess games.',
+  'philidor position': 'The key drawing method in rook endings: keep your rook on the third row until the pawn advances, then check from far behind.',
+  'pin': 'A piece cannot move, or should not, because a more valuable piece stands behind it.',
+  'promotion': 'A pawn that reaches the last row becomes a queen, rook, bishop or knight.',
+  'prophylaxis': 'Stopping your opponent\'s plan before it starts.',
+  'sacrifice': 'Giving up material on purpose to get something more valuable.',
+  'skewer': 'Like a pin in reverse: the more valuable piece is in front and must move, and you take the one behind.',
+  'space': 'How much of the board your pawns and pieces control.',
+  'stalemate': 'The player to move is not in check but has no legal move. The game is a draw.',
+  'strong square': 'A square you control that your opponent cannot easily fight for.',
+  'tempo': 'One turn. "Gaining a tempo" means making a useful move while your opponent must waste one.',
+  'triangulation': 'The king takes three moves to reach a square it could reach in two, to give the other side the turn.',
+  'weak square': 'A square your pawns can no longer guard. It matters most when enemy pieces can really use it.',
+  'zugzwang': 'Any move you make harms your position, but you must move.',
+  'zwischenzug': 'German for "in-between move". Instead of the expected reply, you first play a stronger threat.',
+}
+
+const alias: Record<string, string> = { center: 'centre', decoys: 'decoy', intermezzo: 'zwischenzug', 'in-between move': 'zwischenzug', developing: 'development', 'half open file': 'half-open file', castle: 'castling' }
+
+/** Finds the glossary word a question is about, longest match first. */
+export function findTerm(text: string): string | null {
+  const t = text.toLowerCase()
+  const words = [...Object.keys(GLOSSARY), ...Object.keys(alias)].sort((a, b) => b.length - a.length)
+  const hit = words.find((w) => new RegExp(`\\b${w}(s|es)?\\b`).test(t))
+  return hit ? alias[hit] ?? hit : null
+}

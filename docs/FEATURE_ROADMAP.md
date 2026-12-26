@@ -1,0 +1,32 @@
+# Feature roadmap
+
+## Done
+
+| Area | What |
+|---|---|
+| Play | Three levels, five styles, clock, take back, draw, resign, every rule of chess |
+| Coach | Explains both sides' moves, warns before a mistake, three-step hints, questions and answers, shows its evidence |
+| Openings | Plan, advantages, disadvantages, mark out of 10, practice, your own openings with an engine check |
+| Middlegame | Tactics, positional lessons, 16 "Think it through" lessons, checkmates in 1 to 5 moves |
+| Endgame | Basic checkmates and endings, played against Stockfish |
+| Masters | Checked games, guess the move, playing styles, your own style |
+| Puzzles | 6,211 checked puzzles, difficulty that follows your results, puzzles from your own mistakes |
+| Review and training | Mistakes by kind, link to the right lesson, six daily parts, spaced repetition |
+| Books | PDF search with page numbers, moves replayed on the board, two-column pages |
+| Devices | Computer, tablet and phone sizes, dark and light, works offline |
+
+## Needs people or a decision
+
+| What | Why it is open |
+|---|---|
+| Use on a real phone | The app opens only on this computer. Putting it on the internet needs the owner's yes |
+| Test with beginners | Only people can show whether the lessons are understood and remembered |
+
+## Ideas, not started
+
+| Idea | Note |
+|---|---|
+| Read printed board pictures in books | Postponed: a wrong position teaches wrong chess |
+| Voice | The coach could read its sentences aloud |
+| Telugu | The texts are English. A translation needs a careful human check |
+| Contrast positions for the 45 other lessons | Today only the 16 thinking lessons show where a rule fails |
