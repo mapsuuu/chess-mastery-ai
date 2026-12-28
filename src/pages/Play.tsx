@@ -1,5 +1,5 @@
 // The playing table: board, clocks, live coach, warnings before a move, chat and move list.
-import { ArrowLeftRight, Flag, Users, FlipVertical2, Handshake, Lightbulb, RotateCcw, Undo2, Redo2, Copy } from 'lucide-react'
+import { ArrowLeftRight, Flag, Users, FlipVertical2, Handshake, Lightbulb, RotateCcw, ScanSearch, Undo2, Redo2, Copy } from 'lucide-react'
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ask, type Answer } from '../coach/ask.ts'
@@ -23,7 +23,9 @@ import { Claims, LineBar, NOTHING, useLine, type Drawing } from '../ui/Claims.ts
 import { sound } from '../ui/sound.ts'
 import { Setup } from './Setup.tsx'
 import { nextSteps, pickReply, tell, type Told } from '../coach/course.ts'
-import { bookAdvice, decide, jobOf, stageOf, type Advice, type Stage } from '../coach/teacher.ts'
+import { bookAdvice, decide, jobOf, milestone, stageOf, type Advice, type Milestone, type Stage } from '../coach/teacher.ts'
+import { question, report, type Question, type Report } from '../coach/assessment.ts'
+import { currentLevel } from '../training/path.ts'
 import { blueprintOf } from '../content/blueprints.ts'
 import { planOpening } from '../training/recommend.ts'
 import { AiButton, GamePlan, MicButton, MoveReason, ReadAloud, spoken, VoiceSwitch } from '../ui/Coach.tsx'
@@ -57,6 +59,18 @@ function Table({ game }: { game: LiveGame }) {
   const stage = useMemo(() => stageOf(fen, me, map, history), [fen, me, map, history])
   const [advice, setAdvice] = useState<(Advice & { fen: string }) | null>(null)
   const told = useRef('')
+  // A phase or a part of the game is finished: say it once, on the board.
+  const [banner, setBanner] = useState<(Milestone & { n: number }) | null>(null)
+  const before = useRef({ stage, n: history.length, me }); const cheered = useRef(new Set<string>()); const cheer = useRef('')
+  useEffect(() => {
+    const b = before.current; before.current = { stage, n: history.length, me }
+    if (b.me !== me || history.length <= b.n || history.length > b.n + 2) return
+    const m = milestone(b.stage, stage); if (!m || cheered.current.has(m.title)) return
+    cheered.current.add(m.title); setBanner({ ...m, n: history.length }); cheer.current = `${m.title}. ${m.text}`; sound('good')
+  }, [stage, history.length, me])
+  useEffect(() => { if (!banner) return; const id = setTimeout(() => setBanner(null), 3400); return () => clearTimeout(id) }, [banner])
+  const [assess, setAssess] = useState<{ fen: string; q: Question | null; pick: number | null; r: Report } | null>(null)
+  const mission = useStore((x) => currentLevel(x.profile))
   const [flip, setFlip] = useState(false)
   const [tab, setTab] = useState<Tab>('coach')
   const [ending, setEnding] = useState<Ending | null>(() => endingOf(chess))
@@ -122,7 +136,7 @@ function Table({ game }: { game: LiveGame }) {
           if (stop.signal.aborted) return
           setTheirs(last ? { san: last.san, claims } : null)
           // Like a teacher: what they did, where we are in the game, and what to do now.
-          const place = stage.stage + (stage.map?.phase ?? ''); const news = told.current !== place ? stageWords(stage) : ''; told.current = place
+          const place = stage.stage + (stage.map?.phase ?? ''); const news = cheer.current || (told.current !== place ? stageWords(stage) : ''); told.current = place; cheer.current = ''
           const now = d ? `Now: ${jobOf(fen, d.uci)}` : ''
           if (greet.current) { say(`${greet.current} ${stageWords(stage)} ${now}`); greet.current = '' }
           else if (!wants.current) say(game.both ? news : `${last ? `Your opponent played ${last.san}. ${claims[0]?.text ?? ''}` : ''} ${news} ${now}`.trim())
@@ -165,6 +179,12 @@ function Table({ game }: { game: LiveGame }) {
     helped.current = !game.both; setTab('coach'); setPartner(p); commit(uci, null)
     say(`${spoken('AI played', san, told)} ${p.then ?? ''}`)
   }
+  const startAssess = () => {
+    if (!best || brief?.fen !== fen) return
+    const q = question(fen, me); const r = report(fen, me, brief, stage, best.uci)
+    hush(); setTab('coach'); setAssess({ fen, q, pick: null, r }); if (q) say(q.ask); else say(reportWords(r, best.san))
+  }
+  const answer = (pick: number) => { if (!assess?.q || !best) return; const ok = pick === assess.q.answer; setAssess({ ...assess, pick }); if (pick >= 0) sound(ok ? 'good' : 'warn'); say(`${pick < 0 ? '' : ok ? 'Yes.' : 'Not that one.'} ${assess.q.explain} ${reportWords(assess.r, best.san)}`); if (assess.q.mark) setDrawing({ arrows: [], marks: [{ square: assess.q.mark, tone: 'info' }] }) }
   const dropPending = () => { checking.current?.abort(); setPending(null); setDrawing(NOTHING); line.close() }
 
   const change = (g: LiveGame, words: string) => {
@@ -238,6 +258,7 @@ function Table({ game }: { game: LiveGame }) {
         <div className={cx('board-wrap', s.evalBar && 'with-eval')}>
           {s.evalBar && <EvalBar score={score} side={side} />}
           <Board fen={shownFen} side={side} move={free ? me : null} onMove={(u) => void onMove(u)} last={lastUci} arrows={line.view ? [] : show.arrows} marks={line.view ? [] : show.marks} hints={s.hints} />
+          {banner && <div key={banner.n} className="milestone" role="status"><b>{banner.title}</b>{banner.text}</div>}
         </div>
         <Player name={game.both ? `You, ${colour(low)}` : 'You'} note={pending && !pending.warn ? 'Checking your move…' : !ending && chess.turn() === low ? 'Your turn' : ''} color={low} chess={chess} time={game.clock ? clock[low] : null} active={chess.turn() === low && !ending} />
         {line.line ? <LineBar v={line} /> : past !== null ? <div className="row"><button onClick={() => setPast(null)}>Back to the current position</button></div> : (
@@ -245,6 +266,7 @@ function Table({ game }: { game: LiveGame }) {
             <button onClick={undo} disabled={history.length < (game.both || me === 'w' ? 1 : 2) || (!!ending && ending.reason === 'time ran out')}><Undo2 size={16} aria-hidden /> <span className="long">Take back</span><span className="short" aria-hidden>Back</span></button>
             <button onClick={again} disabled={!redo.length || !!ending}><Redo2 size={16} aria-hidden /> Redo</button>
             <AiButton onClick={pressAi} disabled={!free} />
+            <button className="assess" onClick={startAssess} disabled={!best || !free || brief?.fen !== fen}><ScanSearch size={16} aria-hidden /> Assess</button>
             <button onClick={() => change(switchSides(game), `You now play ${colour(me === 'w' ? 'b' : 'w')}.`)} disabled={!!ending || !!game.both}><ArrowLeftRight size={16} aria-hidden /> <span className="long">Switch sides</span><span className="short" aria-hidden>Switch</span></button>
             <button onClick={() => change(playBoth(game), game.both ? `You now play ${colour(chess.turn())}. The computer plays the other side.` : 'You now move for both sides.')} disabled={!!ending} aria-pressed={!!game.both}><Users size={16} aria-hidden /> <span className="long">Both sides</span><span className="short" aria-hidden>Both</span></button>
             <button onClick={() => setHint(Math.min(3, hint + 1))} disabled={!top || !free}><Lightbulb size={16} aria-hidden /> Hint</button>
@@ -265,7 +287,9 @@ function Table({ game }: { game: LiveGame }) {
             {ending ? <Finished both={!!game.both} e={ending} me={me} id={game.id} plies={history.length} onNew={() => go('play/new')} />
               : pending?.warn ? <Warning a={pending.warn} onBack={dropPending} onPlay={() => { line.close(); commit(pending.uci, pending.warn) }} onInstead={(u) => { dropPending(); void assessMove(coachEngine, fen, u).then((a) => commit(u, a)).catch(() => commit(u, null)) }} draw={setDrawing} play={line.open} />
                 : <>
-                  <StageBlock s={stage} draw={setDrawing} />
+                  {assess?.fen === fen && best && <AssessBlock a={assess} san={best.san} why={top!.why} onPick={answer} onShow={() => setDrawing({ arrows: [{ from: best.uci.slice(0, 2) as Square, to: best.uci.slice(2, 4) as Square, tone: 'good' }], marks: [] })} onClose={() => { hush(); setAssess(null); setDrawing(NOTHING) }} />}
+                  <StageBlock s={stage} draw={setDrawing} paused={mine && (chess.isCheck() || (brief?.fen === fen && brief.stance === 'defend'))} />
+                  {mission && !game.both && <p className="muted small">Your pattern today: <b>{mission.name}</b>. {mission.look}</p>}
                   {hint > 0 && top && <Hint step={hint} best={top} onMore={() => setHint(hint + 1)} play={() => line.open({ fen, san: top.line.length ? top.line.slice(0, 6) : [top.san] })} />}
                   {by && <MoveReason who="AI played" san={by.san} told={by.told} book={by.book ? <>From the book: {by.book}.{by.where && ` ${by.where}`}</> : <>Chosen by Stockfish, the chess engine.{by.then && ` ${by.then}`}</>}>{mine && <button className="line-btn" onClick={() => setDrawing(by.told)}>Show the arrows</button>}</MoveReason>}
                   {!game.both && theirs && theirs.claims.length > 0 && <section className="block"><h2>Your opponent played {theirs.san}</h2>{s.detail === 'simple' && <p className="muted small">{cap(moveWords(theirs.san))}</p>}<Claims claims={theirs.claims} draw={setDrawing} play={line.open} /></section>}
@@ -369,8 +393,23 @@ function Hint({ step, best, onMore, play }: { step: number; best: Advice & { why
 function Deeper({ simple, children }: { simple: boolean; children: React.ReactNode }) { return simple ? <More title="More from the coach">{children}</More> : <>{children}</> }
 const stageWords = (s: Stage) => (s.map ? `Phase ${s.map.phase} of ${s.map.of}: ${s.map.name}.` : s.stage === 'opening' ? s.aim : s.stage === 'middlegame' ? `We are in the middlegame. Our aim: ${s.aim} ${s.steps[0] ?? ''}` : `We are in the endgame now. ${s.name}. Our aim: ${s.aim} ${s.steps[0] ?? ''}`)
 /** Where we are in the game, and the one aim of this part. */
-function StageBlock({ s, draw }: { s: Stage; draw: (d: Drawing) => void }) {
+const reportWords = (r: Report, san: string) => `${r.now.join(' ')} ${r.aim} ${r.steps.join(' ')} My move: ${moveWords(san)}.`
+/** The answer to "what is going on, and what do I do?" */
+function AssessBlock({ a, san, why, onPick, onShow, onClose }: { a: { q: Question | null; pick: number | null; r: Report }; san: string; why: string; onPick: (n: number) => void; onShow: () => void; onClose: () => void }) {
+  const box = useRef<HTMLElement>(null); useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [a.pick])
+  const { q, pick, r } = a
+  if (q && pick === null) return <section className="block recommend" ref={box}><h2>{q.ask}</h2><div className="options">{q.options.map((o, i) => <button key={o} onClick={() => onPick(i)}>{o}</button>)}</div><div><button className="link" onClick={() => onPick(-1)}>Just tell me</button></div></section>
+  return <section className="block recommend" ref={box}>{q && <p className={cx('notice', pick === q.answer ? 'good' : pick! >= 0 && 'bad')}><span>{pick! >= 0 && <b>{pick === q.answer ? 'Yes. ' : 'Not that one. '}</b>}{q.explain}</span></p>}
+    <div><p className="muted small">What is happening</p><ul>{r.now.map((x) => <li key={x}><Explained text={x} /></li>)}</ul></div>
+    <div><p className="muted small">Our aim</p><h2>{r.aim}</h2>{r.steps.map((x) => <p key={x}>{x}</p>)}</div>
+    <div><p className="muted small">One good move</p><p><b>{cap(moveWords(san))}</b> ({san}). <Explained text={why} /></p></div>
+    <div className="row"><button className="line-btn" onClick={onShow}>Show me on the board</button><button className="line-btn" onClick={onClose}>Close</button></div></section>
+}
+const SIGN = { done: '✓', now: '●', next: '○', skipped: '–' }
+function StageBlock({ s, draw, paused }: { s: Stage; draw: (d: Drawing) => void; paused?: boolean }) {
   return <section className="block"><ol className="stages" aria-label="Part of the game">{(['opening', 'middlegame', 'endgame'] as const).map((x) => <li key={x} aria-current={x === s.stage ? 'step' : undefined}>{cap(x)}</li>)}</ol>
+    {s.journey && s.stage !== 'endgame' && <ol className="journey" aria-label="Phases of the opening">{s.journey.map((p, i) => <li key={p.name} className={p.state}>{SIGN[p.state]} Phase {i + 1}: {p.name}{p.state === 'done' ? ', completed' : p.state === 'skipped' ? ', skipped' : ''}{p.why && (p.state === 'skipped' ? s.stage === 'opening' : p.state !== 'next') && <span className="muted small"> {p.why}</span>}</li>)}</ol>}
+    {paused && s.map && <p className="notice bad"><b>The plan waits. First answer the danger.</b></p>}
     {s.map ? <><h2>Phase {s.map.phase} of {s.map.of}: {s.map.name}</h2><ul className="ticks">{s.map.steps.map((x) => <li key={x.step.san} className={x.done ? 'done' : undefined}>{x.done ? '✓' : '○'} {cap(moveWords(x.step.san))}</li>)}</ul></>
       : <>{s.stage === 'endgame' && <p className="muted small">{s.name}</p>}<h2>Our aim: {s.aim}</h2><ol className="aim-steps">{s.steps.map((x) => <li key={x}><Explained text={x} /></li>)}</ol></>}
     {(s.draw.arrows.length > 0 || s.draw.marks.length > 0 || s.lesson) && <div className="row">{(s.draw.arrows.length > 0 || s.draw.marks.length > 0) && <button className="line-btn" onClick={() => draw(s.draw)}>Show me where</button>}{s.lesson && <button className="line-btn" onClick={() => go(`learn/endgame/${s.lesson}`)}>Learn this endgame</button>}</div>}</section>

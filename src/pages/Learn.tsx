@@ -31,6 +31,7 @@ import { tell } from '../coach/course.ts'
 import { ATTACKS } from '../content/attacks.ts'
 import { blueprintOf } from '../content/blueprints.ts'
 import { AttackPage, Attacks, MapView, MyPlan } from './Map.tsx'
+import { PathPage } from './Path.tsx'
 import { MyStyle } from './MyStyle.tsx'
 import { MyList, numbered, OwnOpenings } from './Own.tsx'
 
@@ -42,6 +43,7 @@ const LEAD: Record<Area, string> = {
 export function Learn({ route }: { route: string[] }) {
   const area = (route[0] === 'tactics' || route[0] === 'positional' || route[0] === 'plans' ? 'middlegame' : AREAS.some(([a]) => a === route[0]) ? route[0] : 'plan') as Area
   if (area === 'openings' && (route[1] === 'new' || route[1]?.startsWith('my-'))) return <OwnOpenings key={route[1]} id={route[1]} />
+  if (route[0] === 'path') return <PathPage id={route[1]} />
   if (route[0] === 'attacks') { const a = ATTACKS.find((x) => x.id === route[1]); if (a) return <AttackPage key={a.id} a={a} /> }
   if (route[0] === 'plans') { const p = PLANS.find((x) => x.id === route[1]); if (p) return <PlanPage key={p.id} p={p} /> }
   if (route[1] && area === 'openings') { const o = openingById(route[1]); if (o) return <OpeningPage key={o.id} o={o} /> }

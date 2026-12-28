@@ -62,6 +62,6 @@ describe('one answer for every button', () => {
 })
 describe('my plan', () => {
   it('chooses by side and by White\'s first move', () => { expect(planOpening(plan, 'w')!.id).toBe('london'); expect(planOpening(plan, 'b')).toBeUndefined(); expect(planOpening(plan, 'b', 'e4')!.id).toBe('caro-kann'); expect(planOpening(plan, 'b', 'c4')!.id).toBe('kings-indian') })
-  it('gives one next lesson, and moves on', () => { const p = emptyProfile(); expect(nextLesson(p, plan).to).toBe('learn/openings/london'); p.lessons[mapKey(openingById('london')!)] = { done: true, at: 1 }; expect(nextLesson(p, plan).to).toContain('attacks') })
+  it('gives one next lesson, and moves on', () => { const p = emptyProfile(); expect(nextLesson(p, plan).to).toBe('learn/openings/london'); p.lessons[mapKey(openingById('london')!)] = { done: true, at: 1 }; expect(nextLesson(p, plan).to).toBe('learn/path') })
   it('attacks: every mate is a mate', () => { for (const a of ATTACKS) { const c = new Chess(a.fen); for (const s of a.san) c.move(s); expect(c.isCheckmate(), a.id).toBe(a.san.at(-1)!.endsWith('#')); for (const r of a.roles) expect(new Chess(a.fen).get(r.at)?.color).toBe(new Chess(a.fen).turn()) } })
 })

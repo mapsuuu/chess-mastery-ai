@@ -9,6 +9,9 @@
 | Openings | Plan, advantages, disadvantages, mark out of 10, practice, your own openings with an engine check |
 | Opening courses | 139 lines in 3 phases, a reason and arrows for every move, "if they play this, you play that", an opponent who changes moves |
 | My plan | One opening for White, two for Black, one next lesson at a time |
+| Hero path | Fischer or Tal: 8 small levels each, the first 3 are shared. See it, find it, find it without its name. Comes back after about 1, 3 and 7 days |
+| Phases in the game | The board says when a phase is completed or skipped, and when the middlegame or endgame begins |
+| Assess | One small question when the board has a clear answer, then what is happening, one aim and one move |
 | Piece maps | All 22 openings with your pieces only: three phases, the middlegame aim, then you build it |
 | Teacher | Names the part of the game, gives one aim and shows where to press. Names the kind of endgame. Hint and AI move always agree |
 | Famous attacks | 8 attacks: map, watch, do it, then real games |

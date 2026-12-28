@@ -193,7 +193,7 @@ test('a map is shown with own pieces only, then built from memory, and counts as
   for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Next', exact: true }).click()
   await page.getByRole('button', { name: 'Now you build it' }).click(); await move(page, 'e2', 'e4'); await expect(page.getByText('is not in this phase')).toBeVisible()
   for (const [a, b] of [['g1', 'f3'], ['d2', 'd4'], ['c1', 'f4'], ['c2', 'c3'], ['e2', 'e3'], ['b1', 'd2'], ['f1', 'd3'], ['e1', 'g1']]) await move(page, a, b)
-  await expect(page.getByText('Perfect. You know this map.')).toBeVisible(); await page.goto('/#/learn/plan'); await expect(page.getByRole('heading', { name: 'An attack: The ladder' })).toBeVisible()
+  await expect(page.getByText('Perfect. You know this map.')).toBeVisible(); await page.goto('/#/learn/plan'); await expect(page.getByRole('heading', { name: 'Choose your hero' })).toBeVisible()
 })
 
 test('every map can be built, also with traded pieces', async ({ page }) => {
@@ -213,4 +213,28 @@ test('hint and AI move give the same move, and the game names its part', async (
   await open(page, 'play'); await setLive(page, { startFen: 'r4rk1/pp3ppp/2p5/3p4/3P4/2P1P3/PP3PPP/R4RK1 w - - 0 18' }); await myTurn(page)
   await expect(page.locator('.stages [aria-current]')).toHaveText('Endgame'); const hint = page.getByRole('button', { name: 'Hint', exact: true })
   for (let i = 0; i < 3; i++) await hint.click(); const san = await page.locator('.hint b').first().innerText(); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByRole('heading', { name: 'AI played ' + san, exact: true })).toBeVisible()
+})
+
+test('hero path: choose, see, find, find without the name, and the level is built', async ({ page }) => {
+  test.setTimeout(150_000)
+  await open(page, 'learn/path'); await page.getByRole('button', { name: 'Choose Fischer' }).click(); await page.getByRole('button', { name: 'Build level 1: Free pieces' }).click()
+  const b = (name: string) => page.getByRole('button', { name, exact: true })
+  await b('Show me').click(); while (!(await b('Now you find one').count())) await b('Next').click(); await b('Now you find one').click()
+  // The answers come from the puzzle file, so every round is solved like a person who knows it.
+  const all = await page.evaluate(async () => (await (await fetch('data/puzzles.json')).json()) as { id: string; moves: string }[]); const byId = new Map(all.map((p) => [p.id, p.moves.split(' ').slice(1)]))
+  for (let round = 0; round < 12 && !(await page.getByRole('heading', { name: /Level built|Almost|Not yet/ }).count()); round++) {
+    await expect(page.getByText(/to move\. (Find|Give)/)).toBeVisible(); const id = await page.locator('[data-puzzle]').getAttribute('data-puzzle'); const ms = byId.get(id!)!
+    for (let i = 0; i < ms.length; i += 2) { if (i) await page.waitForTimeout(800); await move(page, ms[i].slice(0, 2), ms[i].slice(2, 4)); const promo = page.locator('.promo button').first(); if (ms[i][4]) await promo.click() }
+    const go = page.getByRole('button', { name: /^(Next|Go on)$/ }); await go.click()
+  }
+  await expect(page.getByRole('heading', { name: 'Level built: Free pieces' })).toBeVisible(); await b('Next level: Checkmate in one').click(); await expect(page.getByRole('heading', { name: 'Checkmate in one', exact: true })).toBeVisible()
+  await page.goto('/#/learn/path'); await expect(page.getByText('1 of 8 levels built.')).toBeVisible()
+})
+
+test('the board says when a phase is completed, and Assess asks one question and gives one aim', async ({ page }) => {
+  await open2(page); await page.getByRole('button', { name: 'Both sides' }).click()
+  for (const [a, b] of [['d2', 'd4'], ['d7', 'd5'], ['g1', 'f3'], ['g8', 'f6'], ['c1', 'f4']]) { await expect(page.locator('.player.active')).toContainText('Your turn', { timeout: 20000 }); await move(page, a, b); await page.waitForTimeout(500) }
+  await page.goto('/#/play'); await setLive(page, { startFen: 'r1bqkb1r/pppp1ppp/2n2n2/8/3pP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 5' }); await myTurn(page)
+  await page.getByRole('button', { name: 'Assess' }).click(); await expect(page.getByRole('heading', { name: 'Which of your pieces can they win now?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Knight on c3' }).click(); await expect(page.getByText('One good move')).toBeVisible(); await expect(page.getByText('What is happening')).toBeVisible()
 })

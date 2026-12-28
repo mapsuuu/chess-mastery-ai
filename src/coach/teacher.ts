@@ -1,6 +1,6 @@
 // Speaks like a teacher: which stage the game is in, one clear aim, where to press, and one next move that every button agrees on.
 import { Chess } from 'chess.js'
-import { mapState, type Blueprint, type MapState } from '../content/blueprints.ts'
+import { mapState, type Blueprint, type MapState, type PhaseState } from '../content/blueprints.ts'
 import type { Opening } from '../content/openings.ts'
 import { balance, other, pieces, relRank, toUci } from '../core/board.ts'
 import { phase, structure } from '../core/structure.ts'
@@ -17,6 +17,7 @@ export interface Stage {
   name: string
   aim: string; steps: string[]; draw: Drawing
   map?: MapState
+  /** The three phases of the opening, also after it is over. */ journey?: PhaseState[]
   /** The lesson that teaches this kind of endgame. */
   lesson?: string
 }
@@ -25,12 +26,31 @@ const good = (...xs: Square[]) => xs.map((square) => ({ square, tone: 'good' as 
 const NOTHING: Drawing = { arrows: [], marks: [] }
 
 export function stageOf(fen: string, me: Color, map: Blueprint | undefined, played: Played): Stage {
+  const s = stage(fen, me, map, played); if (!map || map.side !== me) return s
+  const all = mapState(map, fen, played).phases
+  return { ...s, journey: s.stage === 'opening' ? all : all.map((p) => (p.state === 'now' || p.state === 'next' ? { ...p, state: 'skipped', why: 'The opening is over, so it is not needed.' } : p)) }
+}
+export interface Milestone { title: string; text: string }
+const ORDER = ['opening', 'middlegame', 'endgame']
+/** Something was finished with this move: a phase, or a whole part of the game. */
+export function milestone(a: Stage, b: Stage): Milestone | null {
+  const moved = ORDER.indexOf(b.stage) > ORDER.indexOf(a.stage)
+  const now = b.journey?.findIndex((p) => p.state === 'now') ?? -1
+  const then = moved ? (b.stage === 'middlegame' ? `The opening is finished. Now the middlegame. Our aim: ${b.aim}` : `Now the endgame: ${b.name}. Our aim: ${b.aim}`) : now >= 0 ? `Now phase ${now + 1}: ${b.journey![now].name}.` : ''
+  const fresh = (state: string) => (a.journey && b.journey && a.journey.length === b.journey.length ? b.journey.findIndex((p, i) => p.state === state && a.journey![i].state !== state && p.name === a.journey![i].name) : -1)
+  const done = fresh('done'); if (done >= 0) return { title: `Phase ${done + 1} completed`, text: `${b.journey![done].name}. ${then}`.trim() }
+  if (moved) return { title: b.stage === 'middlegame' ? 'The opening is finished' : 'Now the endgame', text: b.stage === 'middlegame' ? `Now the middlegame. Our aim: ${b.aim}` : `${b.name}. Our aim: ${b.aim}` }
+  const off = fresh('skipped'); return off >= 0 ? { title: `Phase ${off + 1} skipped`, text: `${b.journey![off].why ?? ''} ${then}`.trim() } : null
+}
+function stage(fen: string, me: Color, map: Blueprint | undefined, played: Played): Stage {
   const p = phase(fen)
   if (p === 'endgame') return endgame(fen, me)
   const m = map && map.side === me ? mapState(map, fen, played) : undefined
   const asleep = structure(fen, me).undeveloped.length
-  const early = Number(fen.split(' ')[5]) <= 14
-  if (m ? !m.complete && early && (asleep > 0 || m.phase < m.of || !structure(fen, me).king.castled) : p === 'opening' && asleep > 0) {
+  // The board decides when the opening is over: pieces out and king safe, or many pieces already traded.
+  const left = pieces(new Chess(fen)).filter((x) => !'pk'.includes(x.type)).length
+  const canCastle = new RegExp(me === 'w' ? '[KQ]' : '[kq]').test(fen.split(' ')[2])
+  if (m ? !m.complete && left > 9 && Number(fen.split(' ')[5]) <= 20 && (asleep > 0 || canCastle) : p === 'opening' && asleep > 0) {
     return { stage: 'opening', name: 'Opening', aim: m ? `${m.name}.` : 'Bring out your pieces and castle.', steps: m ? [] : ['A pawn in the middle.', 'Knights and bishops come out.', 'Castle.'], draw: m ? { arrows: [], marks: good(...m.next.slice(0, 3).map((s) => s.to)) } : NOTHING, map: m }
   }
   return middlegame(fen, me, map)

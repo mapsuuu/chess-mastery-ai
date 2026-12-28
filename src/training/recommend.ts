@@ -2,6 +2,7 @@
 import { courseOf, type CourseLine } from '../content/courses.ts'
 import { OPENINGS, openingById, type Opening } from '../content/openings.ts'
 import { ATTACKS, attackKey } from '../content/attacks.ts'
+import { dueLevels, HEROES, heroOf, LEVELS, passed } from './path.ts'
 import { blueprintOf } from '../content/blueprints.ts'
 import { lessonById } from '../content/lessons.ts'
 import type { Color } from '../core/types.ts'
@@ -49,23 +50,17 @@ export function recommend(p: Profile, side: Color, plan: PlanChoice): Advice {
 /** The most useful endings, easiest first. */
 export const ENDGAME_PATH = ['queen-mate', 'rook-mate', 'king-pawn', 'opposition', 'rook-endings', 'race', 'convert', 'minor-endings', 'queen-endings', 'philidor', 'lucena']
 export interface NextLesson { title: string; why: string; to: string; button: string }
-/** One thing to do now. Each kind of lesson gets its turn. */
-export function nextLesson(p: Profile, plan: PlanChoice): NextLesson {
-  const known = (o: Opening) => !!p.lessons[mapKey(o)]?.done
+/** One thing to do now. A look back comes first, then maps, path levels, endings and attacks take turns. */
+export function nextLesson(p: Profile, plan: PlanChoice, now = Date.now()): NextLesson {
+  const due = dueLevels(p, now)
+  if (due.length) return { title: 'A short look back', why: `Four positions with patterns you know: ${due.slice(0, 4).map((l) => l.name.toLowerCase()).join(', ')}.`, to: 'learn/path/review', button: 'Remember them' }
   const [w, e4, other] = [plan.w, plan.e4, plan.other].map((id) => openingById(id)!)
-  const map = (o: Opening, why: string): NextLesson => ({ title: `The map of the ${o.name.replace(/^The /, '')}`, why, to: `learn/openings/${o.id}`, button: 'Show me the map' })
-  const attacks = ATTACKS.filter((a) => p.lessons[attackKey(a)]?.done).length; const attack = ATTACKS.find((a) => !p.lessons[attackKey(a)]?.done)
-  const ended = (id: string) => !!p.lessons[id]?.done || p.lessons[id]?.after !== undefined
-  const ends = ENDGAME_PATH.filter(ended).length; const ending = ENDGAME_PATH.find((id) => !ended(id))
-  const doAttack = attack && { title: `An attack: ${attack.name}`, why: attack.what, to: `learn/attacks/${attack.id}`, button: 'Show me the attack' }
-  const doEnding = ending && { title: `An endgame: ${lessonById(ending)!.title}`, why: 'Winning is not enough. You must know how to finish.', to: `learn/endgame/${ending}`, button: 'Learn this endgame' }
-  if (!known(w)) return map(w, 'Start here. This is your opening for White. You see only your pieces, step by step.')
-  if (!attacks && doAttack) return doAttack
-  if (!known(e4)) return map(e4, 'Your opening for Black when White starts with e4.')
-  if (!ends && doEnding) return doEnding
-  if (!known(other)) return map(other, 'Your opening for Black when White starts with anything else.')
-  if (attacks <= ends && doAttack) return doAttack
-  if (doEnding) return doEnding
-  if (doAttack) return doAttack
-  return { title: 'Play a game with your plan', why: 'You know the maps, the attacks and the endings. Now use them.', to: 'play/new/plan', button: 'Play' }
+  const map = (o: Opening, why: string): (NextLesson | false) => !p.lessons[mapKey(o)]?.done && { title: `The map of the ${o.name.replace(/^The /, '')}`, why, to: `learn/openings/${o.id}`, button: 'Show me the map' }
+  const hero = heroOf(p)
+  const levels = hero ? HEROES[hero].levels.map((id, i): (NextLesson | false) => !passed(p, id) && { title: `Level ${i + 1}: ${LEVELS[id].name}`, why: LEVELS[id].look, to: `learn/path/${id}`, button: 'Build this level' }) : [{ title: 'Choose your hero', why: 'Bobby Fischer or Mikhail Tal? Choose one, and build that way of playing, level by level.', to: 'learn/path', button: 'Choose' }]
+  const ends = ENDGAME_PATH.map((id): (NextLesson | false) => !(p.lessons[id]?.done || p.lessons[id]?.after !== undefined) && { title: `An endgame: ${lessonById(id)!.title}`, why: 'Winning is not enough. You must know how to finish.', to: `learn/endgame/${id}`, button: 'Learn this endgame' })
+  const attacks = ATTACKS.map((a): (NextLesson | false) => !p.lessons[attackKey(a)]?.done && { title: `An attack: ${a.name}`, why: a.what, to: `learn/attacks/${a.id}`, button: 'Show me the attack' })
+  const order = [map(w, 'Start here. This is your opening for White. You see only your pieces, step by step.'), levels[0], levels[1], map(e4, 'Your opening for Black when White starts with e4.'), ends[0], levels[2], map(other, 'Your opening for Black when White starts with anything else.'), attacks[0]]
+  for (let i = 0; i < Math.max(levels.length, ends.length, attacks.length); i++) order.push(levels[i + 3], ends[i + 1], attacks[i + 1])
+  return order.find((x) => !!x) || { title: 'Play a game with your plan', why: 'You know the maps, the patterns and the endings. Now use them.', to: 'play/new/plan', button: 'Play' }
 }

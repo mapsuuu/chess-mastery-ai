@@ -19,6 +19,7 @@ import { ExerciseView, Series } from '../ui/Exercises.tsx'
 import { useAsync } from '../ui/hooks.ts'
 import { sound } from '../ui/sound.ts'
 import { hush, say } from '../ui/voice.ts'
+import { Ladder } from './Path.tsx'
 
 const arrow = (from: string, to: string, tone: Arrow['tone'] = 'good'): Arrow => ({ from: from as Square, to: to as Square, tone })
 export const stepWords = (s: MapStep) => (s.trade ? `The ${NAME[s.piece]} on ${s.to} is traded` : cap(moveWords(s.san)))
@@ -173,9 +174,10 @@ export function MyPlan({ onPlay }: { onPlay: (o: Opening) => void }) {
           return <article key={k} className="plan-card"><p className="muted small">{when}</p><h3>{o.name}</h3><Board fen={last.fen} side={b.side} label={`${o.name}: where your pieces go`} /><p>{plan[k] === DEFAULT_PLAN[k] ? why : o.why}</p>
             <div className="row"><button className="primary" onClick={() => go(`learn/openings/${o.id}`)}>{known ? 'See the map again' : 'Learn the map'}</button><button onClick={() => onPlay(o)}>Play it</button></div>
             <label className="small muted">Change <select value={plan[k]} onChange={(e) => setSettings({ plan: { ...plan, [k]: e.target.value } })}>{OPENINGS.filter((x) => (k === 'w' ? x.side === 'w' : x.side === 'b' && (x.against === 'e4') === (k === 'e4'))).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></article> })}</div></section>
-      <section className="stack"><h2>2. An attack to learn: {attack.name}</h2><p>{attack.what}</p><div className="row"><button onClick={() => go(`learn/attacks/${attack.id}`)}>See its map</button></div>
+      <section className="stack"><div className="row between"><h2>2. Your hero path</h2><button className="link" onClick={() => go('learn/path')}>Open</button></div><p>One hero, eight small levels. Each level is one pattern that you will see again and again in your games.</p><Ladder /></section>
+      <section className="stack"><h2>3. An attack to learn: {attack.name}</h2><p>{attack.what}</p><div className="row"><button onClick={() => go(`learn/attacks/${attack.id}`)}>See its map</button></div>
         <details className="more"><summary>All famous attacks</summary><Attacks /></details></section>
-      <section className="stack"><h2>3. An endgame to learn: {endLesson.title}</h2><p>We cannot know which endgame will come. So learn the common ones first. In a game the coach names it and tells you what to do.</p><div><button onClick={() => go(`learn/endgame/${endLesson.id}`)}>Learn this endgame</button></div></section>
+      <section className="stack"><h2>4. An endgame to learn: {endLesson.title}</h2><p>We cannot know which endgame will come. So learn the common ones first. In a game the coach names it and tells you what to do.</p><div><button onClick={() => go(`learn/endgame/${endLesson.id}`)}>Learn this endgame</button></div></section>
     </div>
   )
 }

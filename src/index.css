@@ -222,6 +222,17 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 .ticks { display: flex; flex-wrap: wrap; gap: 6px 14px; } .ticks li { color: var(--muted); } .ticks li.done { color: var(--good); }
 .plan-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; } .plan-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; } .plan-card label { margin-top: auto; }
 
+/* Hero path, phases on the board, Assess */
+.bricks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; } .bricks button { width: 100%; height: 100%; min-height: 72px; display: grid; gap: 2px; justify-items: start; justify-content: start; align-content: center; text-align: left; border-style: dashed; background: none; } .bricks .done button { border-style: solid; border-color: var(--good); background: var(--good-bg); } .bricks .now button { border-style: solid; border-color: var(--gold); } .bricks svg { vertical-align: -2px; }
+.dots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .dots > span:not(.word-note) { width: 26px; height: 7px; border-radius: 4px; background: var(--line); } .dots > .now { outline: 2px solid var(--gold); outline-offset: 1px; } .dots > .ok { background: var(--good) !important; } .dots > .no { background: var(--bad) !important; }
+.board-side .board-wrap { position: relative; }
+.milestone { position: absolute; inset: auto 0 0; top: 50%; transform: translateY(-50%); height: max-content; z-index: 7; pointer-events: none; padding: 18px 22px; background: #14171af2; color: #f6f1e7; border-block: 2px solid var(--gold); text-align: center; animation: milestone 3.4s ease both; } .milestone b { display: block; font-family: var(--serif, inherit); font-size: clamp(1.3rem, 4vw, 1.9rem); color: #e9b851; }
+@keyframes milestone { 0% { opacity: 0; } 8%, 84% { opacity: 1; } 100% { opacity: 0; } }
+.journey { display: grid; gap: 4px; font-size: .92rem; } .journey li { color: var(--muted); } .journey li.done { color: var(--good); } .journey li.now { color: inherit; font-weight: 650; }
+
+@media (min-width: 861px) { .table .tools { display: grid; grid-template-columns: repeat(6, auto); gap: 6px; } .table .tools button { padding: 5px 6px; font-size: .86rem; white-space: nowrap; } }
+@media (max-width: 860px) { .panel .recommend { scroll-margin-bottom: 84px; } }
+
 /* AI partner and opening courses */
 .ai-move { background: var(--gold) !important; border-color: var(--gold) !important; color: var(--on-gold); font-weight: 650; }
 .stepbar { flex-wrap: nowrap; } .stepbar .grow, .stepbar .ai-move { flex: 1; min-height: 46px; } .stepbar .quiet { white-space: nowrap; padding: 6px 8px; font-size: .89rem; }
@@ -235,7 +246,7 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 .hearing { background: var(--bad-bg); border-color: var(--bad); } .ask form { flex-wrap: wrap; } .ask form input { flex: 1; min-width: 0; width: auto; } .mic-note { flex-basis: 100%; order: 5; }
 @media (max-width: 640px) { .gameplan li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 @media (max-width: 860px) {
-  .tools .ai-move { grid-column: 3 / -1; flex-direction: row !important; font-size: 1rem !important; min-height: 44px; }
+  .tools .ai-move { grid-column: 3 / 6; flex-direction: row !important; font-size: 1rem !important; min-height: 44px; } .tools .assess { grid-column: 6 / -1; flex-direction: row !important; font-size: .9rem !important; }
   .page:has(.course) { gap: 12px; padding-top: 12px; } .page:has(.course) .lead, .course .hold > .small { display: none; } .page:has(.course) .page-head { flex-wrap: nowrap; align-items: center; }
   .course { gap: 14px; }
 }

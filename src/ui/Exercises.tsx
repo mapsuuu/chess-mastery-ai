@@ -20,17 +20,17 @@ import { AiButton, MoveReason, spoken } from './Coach.tsx'
 import { say } from './voice.ts'
 import { tell, type Told } from '../coach/course.ts'
 
-export type Exercise = { kind: 'puzzle'; puzzle: Puzzle; mode?: 'move' | 'choose' | 'blind' } | { kind: 'task'; task: Task; id?: string }
+export type Exercise = { kind: 'puzzle'; puzzle: Puzzle; mode?: 'move' | 'choose' | 'blind'; /** Does not say what kind of idea it is. */ plain?: boolean } | { kind: 'task'; task: Task; id?: string }
 type Done = (ok: boolean) => void
 
-function Frame({ board, children, below }: { board: ReactNode; children: ReactNode; below?: ReactNode }) {
-  return <div className="study"><div className="hold">{board}{below}</div><div className="stack">{children}</div></div>
+function Frame({ board, children, below, id }: { id?: string; board: ReactNode; children: ReactNode; below?: ReactNode }) {
+  return <div className="study" data-puzzle={id}><div className="hold">{board}{below}</div><div className="stack">{children}</div></div>
 }
 
 export function ExerciseView({ x, onDone, next }: { x: Exercise; onDone: Done; next?: ReactNode }) {
   const once = useRef(false)
   const done: Done = (ok) => { if (!once.current) { once.current = true; sound(ok ? 'good' : 'warn'); onDone(ok) } }
-  if (x.kind === 'puzzle') return <PuzzleView puzzle={x.puzzle} mode={x.mode ?? 'move'} onDone={done} next={next} />
+  if (x.kind === 'puzzle') return <PuzzleView puzzle={x.puzzle} mode={x.mode ?? 'move'} plain={x.plain} onDone={done} next={next} />
   const t = x.task
   if (t.type === 'square') return <SquareView t={t} onDone={done} next={next} />
   if (t.type === 'choice') return <ChoiceView t={t} onDone={done} next={next} />
@@ -39,7 +39,7 @@ export function ExerciseView({ x, onDone, next }: { x: Exercise; onDone: Done; n
 }
 
 // ------------------------------------------------------------------ puzzles
-function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'move' | 'choose' | 'blind'; onDone: Done; next?: ReactNode }) {
+function PuzzleView({ puzzle, mode, plain, onDone, next }: { puzzle: Puzzle; plain?: boolean; mode: 'move' | 'choose' | 'blind'; onDone: Done; next?: ReactNode }) {
   const s0 = useMemo(() => start(puzzle), [puzzle])
   const me = playerColor(puzzle)
   const hints = useStore((s) => s.settings.hints)
@@ -81,7 +81,7 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
   const aiMove = () => { const uci = s0.solution[step]; const san = sanLine(fen, [uci])[0]; const told = tell(fen, uci, me); miss(); onMove(uci, true); setAi({ san, told }); setDrawing(told); say(spoken('AI played', san, told)) }
   const reveal = () => { miss(); setState('shown'); setSlip(null); line.open({ fen: first, san: sanLine(first, s0.solution) }) }
   const myTurn = ready && step % 2 === 0 && !over
-  const goal = goalOf(puzzle)
+  const goal = plain ? 'Find the best move.' : goalOf(puzzle)
   const hintSq = s0.solution[step]?.slice(0, 2) as Square | undefined
   const marks: Mark[] = hint && hintSq && myTurn ? [{ square: hintSq, tone: 'good' }] : []
   const boardFen = line.view?.fen ?? (mode === 'blind' && !over ? first : fen)
@@ -90,7 +90,7 @@ function PuzzleView({ puzzle, mode, onDone, next }: { puzzle: Puzzle; mode: 'mov
   const blind = mode === 'blind' && !over
 
   return (
-    <Frame board={<Board fen={boardFen} side={me} move={myTurn && mode === 'move' && !line.line ? me : null} onMove={onMove} last={last} hints={hints} marks={line.view ? [] : [...marks, ...drawing.marks]} arrows={line.view ? [] : drawing.arrows} />} below={line.line ? <LineBar v={line} back="Back to the puzzle" /> : undefined}>
+    <Frame id={puzzle.id} board={<Board fen={boardFen} side={me} move={myTurn && mode === 'move' && !line.line ? me : null} onMove={onMove} last={last} hints={hints} marks={line.view ? [] : [...marks, ...drawing.marks]} arrows={line.view ? [] : drawing.arrows} />} below={line.line ? <LineBar v={line} back="Back to the puzzle" /> : undefined}>
       <h2>{over ? (state === 'solved' ? (missed ? 'You found it in the end' : 'Correct!') : 'The solution') : !ready ? `${sideName(me === 'w' ? 'b' : 'w')} plays first. Watch the move.` : `${sideName(me)} to move. ${goal}`}</h2>
       {puzzle.own && <p className="muted">This position is from one of your own games.</p>}
       {!over && mode === 'choose' && <><p>Four moves to think about. Only one is right.</p><div className="options">{options.map((o) => <button key={o.uci} onClick={() => onMove(o.uci)} onPointerEnter={() => setDrawing({ arrows: [{ from: o.uci.slice(0, 2) as Square, to: o.uci.slice(2, 4) as Square, tone: 'info' }], marks: [] })} onPointerLeave={() => setDrawing(NOTHING)}><b>{o.san}</b><span className="muted">{moveWords(o.san)}</span></button>)}</div></>}

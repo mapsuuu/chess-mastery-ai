@@ -1,7 +1,7 @@
 // Piece maps: where your pieces go in an opening, shown without the opponent. Three phases, then the plan.
 // "-d4 {why}" means: the piece on d4 is usually traded off.
 import { Chess } from 'chess.js'
-import { toUci, withTurn } from '../core/board.ts'
+import { NAME, toUci, withTurn } from '../core/board.ts'
 import type { Color, PieceSymbol, Square } from '../core/types.ts'
 
 export interface MapStep { san: string; why: string; /** Position after the step, with your pieces only. */ fen: string; uci: string; piece: PieceSymbol; to: Square; trade?: boolean }
@@ -121,8 +121,15 @@ export function blueprintOf(id: string): Blueprint | undefined {
 const MAP_BLACK = new Set(['caro-kann', 'kings-indian', 'pirc', 'sicilian', 'dragon', 'french', 'scandinavian', 'petrov', 'nimzo', 'qgd', 'slav', 'dutch'])
 export const MAP_IDS = Object.keys(RAW)
 
-export interface MapState { phase: number; of: number; name: string; steps: { step: MapStep; done: boolean }[]; next: MapStep[]; complete: boolean }
+export interface PhaseState { name: string; state: 'done' | 'now' | 'next' | 'skipped'; /** Why something in it was left out. */ why?: string }
+export interface MapState { phases: PhaseState[]; phase: number; of: number; name: string; steps: { step: MapStep; done: boolean }[]; next: MapStep[]; complete: boolean }
 /** How far a real game has followed the map. Moves may come in any order, and a piece that is gone is skipped. */
+/** Why a step is no longer possible, read from the board. */
+function goneWhy(s: MapStep, have: { type: string }[]): string {
+  if (s.san.startsWith('O-O')) return 'Your king can no longer castle.'
+  if (s.piece === 'p') return `No pawn can go to ${s.to} now.`
+  return have.some((p) => p.type === s.piece) ? `The ${NAME[s.piece]} for ${s.to} is gone.` : `You have no ${NAME[s.piece]} left for ${s.to}.`
+}
 export function mapState(b: Blueprint, fen: string, played: { san: string; to: string; piece: string; color: string }[]): MapState {
   const c = new Chess(fen); const mine = played.filter((m) => m.color === b.side)
   const have = c.board().flat().filter((p) => p?.color === b.side)
@@ -136,7 +143,9 @@ export function mapState(b: Blueprint, fen: string, played: { san: string; to: s
   const all = b.phases.map((p) => ({ name: p.name, steps: p.steps.filter((s) => !s.trade).map((step) => ({ step, state: status(step) })) }))
   const at = all.findIndex((p) => p.steps.some((s) => s.state === 'open'))
   const cur = all[at < 0 ? all.length - 1 : at]
-  return { phase: at < 0 ? all.length : at + 1, of: all.length, name: cur.name, complete: at < 0,
+  const phases: PhaseState[] = all.map((p, i) => { const gone = p.steps.filter((s) => s.state === 'gone'); const why = gone.length ? goneWhy(gone[0].step, have as { type: string }[]) : undefined
+    return { name: p.name, why, state: p.steps.some((s) => s.state === 'open') ? (i === at ? 'now' : 'next') : p.steps.some((s) => s.state === 'done') ? 'done' : 'skipped' } })
+  return { phases, phase: at < 0 ? all.length : at + 1, of: all.length, name: cur.name, complete: at < 0,
     steps: cur.steps.filter((s) => s.state !== 'gone').map((s) => ({ step: s.step, done: s.state === 'done' })),
     next: at < 0 ? [] : all.slice(at).flatMap((p) => p.steps.filter((s) => s.state === 'open').map((s) => s.step)) }
 }
