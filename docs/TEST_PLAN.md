@@ -2,10 +2,12 @@
 
 | Command | What it checks | Time |
 |---|---|---|
-| `npx vitest run` | 111 tests: rules, engine, coach, truth of its sentences, warnings, opponent, lessons, openings, books, training | about 2 minutes |
+| `npx vitest run` | 121 tests: rules, engine, coach, truth of its sentences, warnings, opponent, lessons, openings, books, training | about 2 minutes |
 | `npx playwright test` | 28 tests in a real browser, then the speed test alone. The local server must run | about 1 to 2 minutes |
 | `node scripts/check-content.ts` | All lessons and openings against Stockfish. With `plans`: only the thinking lessons, and a new `CONTENT_AUDIT.md` | several minutes |
 | `node scripts/check-courses.ts` | The 139 opening course lines: every own move and every named mistake against Stockfish. Add opening ids to check only those | about 5 minutes |
+| `node scripts/check-maps.ts` | The 22 piece maps: legal steps, and moves known from the checked courses | a second |
+| `node scripts/check-attacks.ts` | The 8 famous attacks: legal, real checkmates, winning for Stockfish, enough real games | half a minute |
 
 ## Covered
 

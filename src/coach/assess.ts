@@ -216,26 +216,26 @@ export function purposes(fen: string, uci: string): Claim[] {
         : `${m.san} takes the ${NAME[m.captured]} on ${m.to}.`)
   }
   if (inCheck) add(`${m.san} gets your king out of check.`)
-  if (m.san.startsWith('O-O')) add(`${m.san} is castling. Your king moves to a safer place behind its pawns, and your rook joins the game.`)
+  if (m.san.startsWith('O-O')) add(`${m.san} is castling. Your king is safer now, and your rook joins the game.`)
   const saved = wasHanging.filter((h) => h.square === m.from || !hanging(after, me).some((x) => x.square === h.square))
   if (saved[0] && !m.captured) add(saved[0].square === m.from ? `Your ${NAME[saved[0].type]} was in danger on ${m.from}, and this moves it to safety.` : `This protects your ${NAME[saved[0].type]} on ${saved[0].square}, which was in danger.`, [{ square: saved[0].square, tone: 'info' }])
 
   const wasAttacked = new Set(realTargets(withTurn(fen, me), m.from).map((t) => t.square))
   const attacks = realTargets(after, m.to).filter((t) => t.type !== 'k' && !wasAttacked.has(t.square))
   if (attacks.length === 1 && exchangeGain(after, m.to, foe) <= 0) add(`It attacks the ${NAME[attacks[0].type]} on ${attacks[0].square}.`, [{ square: attacks[0].square, tone: 'good' }])
-  if (s0.undeveloped.includes(m.from)) add(`It develops your ${piece}. That means the piece leaves its starting square and joins the game.`)
-  if (m.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(m.to)) add(`The pawn takes space in the centre. The centre is the four middle squares, and pieces there reach more of the board.`)
-  else if (m.piece === 'p' && ['c4', 'c5'].includes(m.to)) add('The pawn fights for the centre from the side.')
-  if (m.piece === 'n' && s0.outposts.includes(m.to)) add(`${m.to} is an outpost: a safe square for your knight that no enemy pawn can attack.`, [{ square: m.to, tone: 'good' }])
-  if (m.piece === 'r' && s0.openFiles.includes(m.to[0])) add(`Your rook takes the open ${m.to[0]}-file. An open file has no pawns, so the rook sees all the way down it.`)
+  if (s0.undeveloped.includes(m.from)) add(`This brings out your ${piece}.`)
+  if (m.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(m.to)) add(`This pawn takes the centre, the middle of the board.`)
+  else if (m.piece === 'p' && ['c4', 'c5'].includes(m.to)) add('This pawn fights for the centre from the side.')
+  if (m.piece === 'n' && s0.outposts.includes(m.to)) add(`${m.to} is a safe home for your knight. No enemy pawn can attack it there. This is called an outpost.`, [{ square: m.to, tone: 'good' }])
+  if (m.piece === 'r' && s0.openFiles.includes(m.to[0])) add(`Your rook takes the open ${m.to[0]}-file. There are no pawns on it.`)
   else if (m.piece === 'r' && s0.halfOpenFiles.includes(m.to[0]) && fileOf(m.from) !== fileOf(m.to)) add(`Your rook moves to the half-open ${m.to[0]}-file and can press on the pawn there.`)
   if (m.piece === 'p' && structure(after, me).passed.includes(m.to)) add(`This is a passed pawn: no enemy pawn can stop it on its way to becoming a queen. It is now on row ${relRank(m.to, me)} of 8.`)
-  if (m.piece === 'k' && !m.san.startsWith('O') && !inCheck && structure(fen, me).king.castled === false && c.board().flat().filter(Boolean).length <= 12) add('The king becomes active. In the endgame the king is a strong fighting piece.')
+  if (m.piece === 'k' && !m.san.startsWith('O') && !inCheck && structure(fen, me).king.castled === false && c.board().flat().filter(Boolean).length <= 12) add('The king comes out to help. With few pieces left, the king is strong.')
   if (c.isCheck() && !c.isCheckmate() && !out.some((x) => /check/.test(x.text))) add(`${m.san} gives check, so your opponent must answer it.`)
   if (!out.length) {
     const was = new Chess(withTurn(fen, me)).moves({ square: m.from }).length
     const now = new Chess(withTurn(after, me)).moves({ square: m.to }).length
-    if ('nbrq'.includes(m.piece) && now > was) add(`Your ${piece} can reach more squares from ${m.to} (${now}) than from ${m.from} (${was}).`)
+    if ('nbrq'.includes(m.piece) && now > was) add(`Your ${piece} sees more squares from ${m.to} (${now}) than from ${m.from} (${was}).`)
     else if (m.piece === 'p') {
       const hits = pawnGuards(m.to, me).filter((s) => c.get(s as Square)?.color === foe)
       const rest = pawnGuards(m.to, me).filter((s) => !hits.includes(s))

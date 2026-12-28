@@ -7,8 +7,7 @@ import { LEVELS, type Level } from '../opponent/opponent.ts'
 import { dayKey, outcome, weaknesses } from '../training/profile.ts'
 import { Board } from '../ui/Board.tsx'
 import { Dialog, go, Page, when } from '../ui/bits.tsx'
-import { Recommend } from '../ui/Coach.tsx'
-import { startWith } from './Learn.tsx'
+import { NextCard } from './Map.tsx'
 import { WORD } from './Review.tsx'
 
 export function Home() {
@@ -29,7 +28,7 @@ export function Home() {
         </div>
         <Board fen={chess?.fen() ?? 'r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 b - - 0 6'} side={running?.me ?? 'w'} label="Position preview" />
       </section>
-      <Recommend onPlay={startWith} />
+      <NextCard link />
       <div className="cols">
         <section className="stack"><h2>Today's training</h2><p>{daily >= 5 ? 'You did today\'s training. Well done.' : daily ? `${daily} of 6 parts done.` : fresh ? 'Six short exercises that adapt to you: tactics, plans, an opening, an endgame, calculation and your own mistakes.' : 'Six short parts, chosen from your results.'}</p><div><button className={daily < 5 && running ? 'primary' : undefined} onClick={() => go('daily')}>{daily ? 'Open training' : 'Start training'}</button></div></section>
         {w ? <section className="stack"><h2>Your next step</h2><p><b>{w.title}.</b> {w.advice}</p><div><button onClick={() => go(`focus/${encodeURIComponent(w.habit)}`)}>Practise with 5 positions</button></div></section>

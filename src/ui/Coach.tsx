@@ -38,7 +38,7 @@ export function MoveReason({ who, san, told, book, children }: { who: 'You play'
     <section className={cx('block reason', who === 'They play' && 'theirs')}>
       <h2>{who} {san}</h2><p className="muted small">{cap(moveWords(san))}</p>
       <p><Explained text={told.text} /></p>
-      {told.facts.length > 0 && <Claims claims={told.facts} />}
+      {told.facts.length > 0 && <Claims claims={told.facts} plain />}
       {book && <p className="muted small">{book}</p>}
       <div className="row"><ReadAloud text={spoken(who, san, told)} />{children}</div>
     </section>
@@ -53,13 +53,14 @@ export function GamePlan({ o }: { o: Opening }) {
 /** "Learn this now", with the reason and the plan for the whole game. */
 export function Recommend({ side = 'w', onPlay }: { side?: 'w' | 'b'; onPlay: (o: Opening) => void }) {
   const profile = useStore((s) => s.profile)
-  const a = recommend(profile, side)
+  const plan = useStore((s) => s.settings.plan)
+  const a = recommend(profile, side, plan)
   return (
     <section className="recommend stack">
       <div><p className="small muted row"><Bot size={16} aria-hidden /> Recommended for you now</p><h2>{a.done ? 'Go on with' : 'Learn'} the {a.o.name.replace(/^The /, '')}</h2></div>
       <p>{a.why}</p>
       <GamePlan o={a.o} />
-      <div className="row"><button className="primary" onClick={() => go(`learn/openings/${a.o.id}`)}>Learn it step by step</button><button onClick={() => onPlay(a.o)}>Play it with the AI</button></div>
+      <div className="row"><button className="primary" onClick={() => go(`learn/openings/${a.o.id}`)}>Show me the map</button><button onClick={() => onPlay(a.o)}>Play it with the AI</button></div>
       {a.next && <p className="muted small">Next lesson: {a.next.name}. {a.done} of {a.total} done.</p>}
     </section>
   )

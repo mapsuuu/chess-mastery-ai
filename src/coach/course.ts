@@ -49,7 +49,7 @@ export function tell(fen: string, uci: string, me: Color, note?: string): Told {
   const facts = purposes(fen, uci).map((p) => (mine ? p : { ...p, text: forOpponent(p.text) }))
   const m = c.move(parseUci(uci)); const to = m.to as Square
   const text = note ?? facts[0]?.text ?? ''
-  const rest = (note ? facts : facts.slice(1)).filter((f) => f.text !== text).slice(0, 2)
+  const rest = (note ? facts : facts.slice(1)).filter((f) => f.text !== text && !(note && /^This (brings out|pawn)|controls|sees more/.test(f.text))).slice(0, 1)
   const arrows: Arrow[] = [{ from: m.from as Square, to, tone: mine ? 'good' : 'bad' }]; const marks: Mark[] = []
   for (const s of squaresIn([text, ...rest.map((r) => r.text)].join(' '))) {
     if (s === m.from || s === to) continue

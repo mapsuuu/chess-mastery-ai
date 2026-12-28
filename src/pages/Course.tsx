@@ -90,7 +90,7 @@ export function Guided({ o, onPractise }: { o: Opening; onPractise: () => void }
         <p className="muted small">{end ? 'This lesson is finished.' : turn === me ? 'Your turn. Move the piece yourself, or let the AI play and explain it.' : 'Press "Next step" to see what they play.'}</p>
       </div>
       <div className="stack">
-        <div><p className="muted small">Phase {line.phase} of 3: {PHASES[line.phase].name}</p><h2>{line.name}</h2></div>
+        <div><p className="muted small">Part {line.phase} of 3: {PHASES[line.phase].name}</p><h2>{line.name}</h2></div>
         {slip && <p className="notice bad" role="status">{slip}</p>}
         <div aria-live="polite" className="stack">
           {!told ? <p className="notice"><span><Explained text={line.phase === 2 ? `Here your opponent leaves the main line. ${line.plan}` : o.what} /></span></p>
@@ -107,7 +107,7 @@ export function Guided({ o, onPractise }: { o: Opening; onPractise: () => void }
 function Lessons({ o, lines, now, onOpen }: { o: Opening; lines: CourseLine[]; now: CourseLine; onOpen: (l: CourseLine) => void }) {
   const done = useStore((s) => s.profile.lessons)
   return <div className="phases">{([1, 2, 3] as PhaseId[]).map((ph) => { const xs = lines.filter((l) => l.phase === ph); const d = xs.filter((l) => done[courseKey(o, l)]?.done).length
-    return xs.length > 0 && <details key={`${ph}${ph === now.phase}`} open={ph === now.phase}><summary><b>Phase {ph}: {PHASES[ph].name}</b> <span className="muted small">{d} of {xs.length} done</span></summary><p className="muted small">{PHASES[ph].about}</p>
+    return xs.length > 0 && <details key={`${ph}${ph === now.phase}`} open={ph === now.phase}><summary><b>Part {ph}: {PHASES[ph].name}</b> <span className="muted small">{d} of {xs.length} done</span></summary><p className="muted small">{PHASES[ph].about}</p>
       <ul>{xs.map((l) => <li key={l.id}><button className={cx('quiet', done[courseKey(o, l)]?.done && 'done')} aria-current={l === now || undefined} onClick={() => onOpen(l)}>{l.phase === 1 ? 'The main line' : l.name}</button></li>)}</ul></details> })}</div>
 }
 

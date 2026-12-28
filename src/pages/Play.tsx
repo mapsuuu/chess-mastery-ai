@@ -23,6 +23,9 @@ import { Claims, LineBar, NOTHING, useLine, type Drawing } from '../ui/Claims.ts
 import { sound } from '../ui/sound.ts'
 import { Setup } from './Setup.tsx'
 import { nextSteps, pickReply, tell, type Told } from '../coach/course.ts'
+import { bookAdvice, decide, jobOf, stageOf, type Advice, type Stage } from '../coach/teacher.ts'
+import { blueprintOf } from '../content/blueprints.ts'
+import { planOpening } from '../training/recommend.ts'
 import { AiButton, GamePlan, MicButton, MoveReason, ReadAloud, spoken, VoiceSwitch } from '../ui/Coach.tsx'
 import { hush, quiet, say } from '../ui/voice.ts'
 
@@ -35,7 +38,7 @@ export function Play({ route }: { route: string[] }) {
 const STANCE = { attack: 'Attack', defend: 'Defend', exchange: 'Trade pieces', improve: 'Improve your position' }
 type Tab = 'coach' | 'ask' | 'moves'
 /** A move the AI partner played for you, with everything needed to explain it again. */
-interface Partner { ply: number; san: string; told: Told; book?: string; then?: string }
+interface Partner { ply: number; san: string; told: Told; book?: string; where?: string; then?: string }
 /** Which answers the opponent already gave, so a new game or a step back brings another one. */
 const given = new Map<string, Record<string, number>>()
 interface Chat { q: string; a?: Answer; ai?: string; note?: string; error?: string }
@@ -43,12 +46,17 @@ interface Chat { q: string; a?: Answer; ai?: string; note?: string; error?: stri
 function Table({ game }: { game: LiveGame }) {
   const s = useStore((x) => x.settings)
   const chess = useMemo(() => chessOf(game), [game])
-  const history = useMemo(() => chess.history({ verbose: true }).map((m) => ({ before: m.before, uci: toUci(m), san: m.san, color: m.color })), [chess])
+  const history = useMemo(() => chess.history({ verbose: true }).map((m) => ({ before: m.before, uci: toUci(m), san: m.san, color: m.color, to: m.to as string, piece: m.piece as string })), [chess])
   const fen = chess.fen()
   const me = game.me
   const mine = chess.turn() === me
 
-  const plan = useMemo(() => (game.opening && !game.startFen ? findOpening(game.opening) : undefined), [game.opening, game.startFen])
+  const opener = history[0]?.san
+  const plan = useMemo(() => (!game.opening || game.startFen ? undefined : game.opening === 'plan' ? planOpening(s.plan, me, opener) : findOpening(game.opening)), [game.opening, game.startFen, s.plan, me, opener])
+  const map = useMemo(() => (plan ? blueprintOf(plan.id) : undefined), [plan])
+  const stage = useMemo(() => stageOf(fen, me, map, history), [fen, me, map, history])
+  const [advice, setAdvice] = useState<(Advice & { fen: string }) | null>(null)
+  const told = useRef('')
   const [flip, setFlip] = useState(false)
   const [tab, setTab] = useState<Tab>('coach')
   const [ending, setEnding] = useState<Ending | null>(() => endingOf(chess))
@@ -92,13 +100,13 @@ function Table({ game }: { game: LiveGame }) {
     if (ending || endingOf(chess)) return
     const stop = new AbortController()
     const opt = { signal: stop.signal }
-    setTrouble(null); setHint(0); setBrief(null)
+    setTrouble(null); setHint(0); setBrief(null); setAdvice(null)
     since.current = performance.now()
     void (async () => {
       try {
         if (!mine) {
           const known = plan ? nextSteps(plan, fen) : []
-          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
+          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : game.opening === 'plan' && !history.length ? bookReply(fen, [{ san: 'e4', uci: 'e2e4' }, { san: 'd4', uci: 'd2d4' }]) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
           helped.current = false
           if (stop.signal.aborted) return
           sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
@@ -107,12 +115,17 @@ function Table({ game }: { game: LiveGame }) {
           const last = history.at(-1)
           const b = await briefing(coachEngine, fen, me, opt)
           if (stop.signal.aborted) return
-          setBrief(b); setScore(b.analysis.lines[0]?.score ?? null)
+          const d = await decide(coachEngine, fen, me, plan, map, history, b, opt)
+          if (stop.signal.aborted) return
+          setAdvice(d && { ...d, fen }); setBrief(b); setScore(b.analysis.lines[0]?.score ?? null)
           const claims = last ? await explainOpponentMove(coachEngine, last.before, last.uci, me, { ...opt, depth: 11 }) : []
           if (stop.signal.aborted) return
           setTheirs(last ? { san: last.san, claims } : null)
-          if (greet.current) { say(`${greet.current} ${last ? `The last move was ${last.san}.` : ''} ${STANCE[b.stance]}. ${b.stanceWhy}`); greet.current = '' }
-          else if (last && !game.both && !wants.current) say(`Your opponent played ${last.san}. ${claims[0]?.text ?? ''}`)
+          // Like a teacher: what they did, where we are in the game, and what to do now.
+          const place = stage.stage + (stage.map?.phase ?? ''); const news = told.current !== place ? stageWords(stage) : ''; told.current = place
+          const now = d ? `Now: ${jobOf(fen, d.uci)}` : ''
+          if (greet.current) { say(`${greet.current} ${stageWords(stage)} ${now}`); greet.current = '' }
+          else if (!wants.current) say(game.both ? news : `${last ? `Your opponent played ${last.san}. ${claims[0]?.text ?? ''}` : ''} ${news} ${now}`.trim())
         }
       } catch (e) { if (!(e instanceof Cancelled) && !stop.signal.aborted) setTrouble(e instanceof Error ? e.message : 'The chess engine had a problem.') }
     })()
@@ -144,20 +157,18 @@ function Table({ game }: { game: LiveGame }) {
   /** The AI partner plays the next move for you: from the opening book while it lasts, then the engine's best move. */
   const aiMove = () => {
     setQueued(false)
-    const book = plan ? nextSteps(plan, fen)[0] : undefined
-    const uci = book?.uci ?? top?.uci
-    if (!uci || !free || !mine) return
-    const san = new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san
-    const told = tell(fen, uci, me, me === plan?.side ? book?.note : undefined)
-    const rest = book ? [] : top!.line.slice(1, 3)
-    const p: Partner = { ply: history.length, san, told, book: book && `${plan!.name}${book.line.phase > 1 ? `: ${book.line.name}` : ', main line'}`, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
+    if (!best || !free || !mine) return
+    const { uci, san } = best
+    const told = tell(fen, uci, me, best.note)
+    const rest = best.line.slice(1, 3)
+    const p: Partner = { ply: history.length, san, told, book: best.from === 'engine' ? undefined : `${plan!.name}${best.from === 'map' ? '' : best.variation ? `: ${best.variation}` : ', main line'}`, where: best.where, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
     helped.current = !game.both; setTab('coach'); setPartner(p); commit(uci, null)
     say(`${spoken('AI played', san, told)} ${p.then ?? ''}`)
   }
   const dropPending = () => { checking.current?.abort(); setPending(null); setDrawing(NOTHING); line.close() }
 
   const change = (g: LiveGame, words: string) => {
-    hush(); dropPending(); setQueued(false); setPartner(null); setPast(null); setMineNote(null); setTheirs(null); setRedo([]); setFlip(false); setNotice(words)
+    hush(); dropPending(); setQueued(false); setPartner(null); setPast(null); setMineNote(null); setTheirs(null); setRedo([]); setFlip(false); setNotice(words); told.current = ''
     helped.current = false; greet.current = words; setTab('coach'); setLive(g)
   }
   const undo = () => {
@@ -197,7 +208,9 @@ function Table({ game }: { game: LiveGame }) {
   const shownFen = line.view?.fen ?? (past !== null ? (past === 0 ? history[0]?.before ?? fen : fenAfter(history[past - 1].before, [history[past - 1].uci])) : pending?.fen ?? fen)
   const lastUci = line.view ? line.view.uci : past !== null ? history[past - 1]?.uci : pending?.uci ?? history.at(-1)?.uci
   const free = !line.view && past === null && !pending && !ending
-  const top = brief?.candidates[0]
+  /** One answer for Hint, AI move and the coach. */
+  const best = mine ? (advice?.fen === fen ? advice : null) ?? bookAdvice(fen, me, plan, map, history) : null
+  const top = best && { ...best, why: tell(fen, best.uci, me, best.note).text }
   const hintDraw: Drawing = hint && top && free ? { arrows: hint > 1 ? [{ from: top.uci.slice(0, 2) as Square, to: top.uci.slice(2, 4) as Square, tone: 'good' }] : [], marks: [{ square: top.uci.slice(0, 2) as Square, tone: 'good' }] } : NOTHING
   const by = partner && history[partner.ply]?.san === partner.san && history.length - partner.ply <= 2 ? partner : null
   const show = drawing !== NOTHING ? drawing : by && (!mine || (game.both && history.length === by.ply + 1)) ? by.told : hintDraw
@@ -205,9 +218,8 @@ function Table({ game }: { game: LiveGame }) {
   const side: Color = flip ? high : low
   const colour = (c: Color) => (c === 'w' ? 'White' : 'Black')
   const oppo = { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
-  const bookStep = plan && mine ? nextSteps(plan, fen)[0] : undefined
 
-  const ready = !!(bookStep || top)
+  const ready = !!best
   useEffect(() => {
     if (!queued) return
     if (ending || trouble) { setQueued(false); return }
@@ -253,22 +265,25 @@ function Table({ game }: { game: LiveGame }) {
             {ending ? <Finished both={!!game.both} e={ending} me={me} id={game.id} plies={history.length} onNew={() => go('play/new')} />
               : pending?.warn ? <Warning a={pending.warn} onBack={dropPending} onPlay={() => { line.close(); commit(pending.uci, pending.warn) }} onInstead={(u) => { dropPending(); void assessMove(coachEngine, fen, u).then((a) => commit(u, a)).catch(() => commit(u, null)) }} draw={setDrawing} play={line.open} />
                 : <>
-                  {hint > 0 && top && <Hint step={hint} best={top} onMore={() => setHint(hint + 1)} play={() => line.open({ fen, san: top.line.slice(0, 6) })} />}
-                  {by && <MoveReason who="AI played" san={by.san} told={by.told} book={by.book ? <>From the book: {by.book}.</> : <>Chosen by Stockfish, the chess engine.{by.then && ` ${by.then}`}</>}>{mine && <button className="line-btn" onClick={() => setDrawing(by.told)}>Show the arrows</button>}</MoveReason>}
-                  {mineNote && !by && !brief?.urgent && <section className="block"><h2>Your move: {mineNote.san} <QualityTag q={mineNote.quality} /></h2>{mineNote.severity !== 'none' && <p><b>{mineNote.headline}.</b></p>}<Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} />{mineNote.severity !== 'none' && <Evidence a={mineNote} />}</section>}
+                  <StageBlock s={stage} draw={setDrawing} />
+                  {hint > 0 && top && <Hint step={hint} best={top} onMore={() => setHint(hint + 1)} play={() => line.open({ fen, san: top.line.length ? top.line.slice(0, 6) : [top.san] })} />}
+                  {by && <MoveReason who="AI played" san={by.san} told={by.told} book={by.book ? <>From the book: {by.book}.{by.where && ` ${by.where}`}</> : <>Chosen by Stockfish, the chess engine.{by.then && ` ${by.then}`}</>}>{mine && <button className="line-btn" onClick={() => setDrawing(by.told)}>Show the arrows</button>}</MoveReason>}
                   {!game.both && theirs && theirs.claims.length > 0 && <section className="block"><h2>Your opponent played {theirs.san}</h2>{s.detail === 'simple' && <p className="muted small">{cap(moveWords(theirs.san))}</p>}<Claims claims={theirs.claims} draw={setDrawing} play={line.open} /></section>}
-                  {!mine ? <Busy>Your opponent is thinking</Busy> : !brief ? <Busy>The coach is looking at the position</Busy> : <>
-                    {plan && plan.side === me && history.length < 2 && OPENING_PLANS.has(plan.id) && <section className="block"><h2>Our plan: {plan.name}</h2><GamePlan o={plan} /></section>}
-                    {bookStep && <section className="block"><h2>{plan!.name}{bookStep.line.phase > 1 && <span className="muted small"> {bookStep.line.name}</span>}</h2><p>The next move in this opening is <b>{bookStep.san}</b> ({moveWords(bookStep.san)}).{bookStep.note && plan!.side === me && <> <Explained text={bookStep.note} /></>}</p></section>}
-                    {history.length === 0 && !bookStep && <section className="block"><h2>Your first move</h2><p>Start in the centre. Moving the pawn in front of your king or queen two squares opens the way for your pieces.</p></section>}
-                    <section className="block"><h2>What to do now: {STANCE[brief.stance]}</h2><p><Explained text={brief.stanceWhy} /></p><Claims claims={s.detail === 'simple' ? brief.plan.slice(0, 2) : brief.plan} draw={setDrawing} plain={s.detail === 'simple'} /></section>
+                  {!mine ? <Busy>Your opponent is thinking</Busy> : brief?.fen !== fen ? <Busy>The coach is looking at the position</Busy> : <>
+                    {plan && plan.side === me && history.length < 2 && OPENING_PLANS.has(plan.id) && <More title={`Our plan: ${plan.name}`}><GamePlan o={plan} /></More>}
+                    {best && <section className="block"><h2>What to do now</h2><p><b>{jobOf(fen, best.uci)}</b>{(brief.urgent || brief.stance === 'defend') && <> <Explained text={brief.stanceWhy} /></>}</p>
+                      {best.from !== 'engine' && !hint ? <p>In the {plan!.name}: <b>{moveWords(best.san)}</b> ({best.san}). {best.note && plan!.side === me && <Explained text={best.note} />}</p> : !hint && <p className="muted small">Try to find it yourself. Hint helps you a little. AI move plays the same move and explains it.</p>}</section>}
+                    <Deeper simple={s.detail === 'simple'}>
+                    <section className="block"><h2>The position: {STANCE[brief.stance]}</h2><p><Explained text={brief.stanceWhy} /></p><Claims claims={s.detail === 'simple' ? brief.plan.slice(0, 2) : brief.plan} draw={setDrawing} plain={s.detail === 'simple'} /></section>
                     {s.detail === 'simple' && brief.plan.length > 2 && <More title="One more idea"><Claims claims={brief.plan.slice(2)} draw={setDrawing} plain /></More>}
                     <More title="Moves worth thinking about" key={fen}><Candidates b={brief} simple={s.detail === 'simple'} draw={setDrawing} play={line.open} /></More>
                     {!brief.urgent && brief.pieces.length > 0 && <More title="Your pieces"><Claims claims={brief.pieces} draw={setDrawing} /></More>}
                     {!brief.urgent && brief.squares.length > 0 && <More title="Important squares and pawns"><Claims claims={brief.squares} draw={setDrawing} /></More>}
                     {mineNote && brief.urgent && <More title={`Your move before: ${mineNote.san}`}><Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} /></More>}
+                    </Deeper>
                     <p className="muted small">{brief.summary} {s.detail === 'advanced' && `Engine depth ${brief.analysis.depth}.`}</p>
                   </>}
+                  {mineNote && !by && !brief?.urgent && <section className="block"><h2>Your move: {mineNote.san} <QualityTag q={mineNote.quality} /></h2>{mineNote.severity !== 'none' && <p><b>{mineNote.headline}.</b></p>}<Claims claims={mineNote.claims.slice(0, 2)} draw={setDrawing} play={line.open} />{mineNote.severity !== 'none' && <Evidence a={mineNote} />}</section>}
                 </>}
           </div>
         )}
@@ -284,8 +299,8 @@ function Table({ game }: { game: LiveGame }) {
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
 const OPENING_PLANS = new Set(OPENINGS.map((o) => o.id))
 /** While the opponent knows the book it changes its answer from game to game. */
-function bookReply(fen: string, steps: ReturnType<typeof nextSteps>): string {
-  const had = given.get(fen) ?? {}; const s = pickReply(steps, had)
+function bookReply(fen: string, steps: { san: string; uci: string }[]): string {
+  const had = given.get(fen) ?? {}; const s = pickReply(steps as Parameters<typeof pickReply>[0], had)
   given.set(fen, { ...had, [s.san]: (had[s.san] ?? 0) + 1 })
   return s.uci
 }
@@ -338,16 +353,27 @@ function Warning({ a, onBack, onPlay, onInstead, draw, play }: { a: Assessment; 
   )
 }
 
-function Hint({ step, best, onMore, play }: { step: number; best: Brief['candidates'][number]; onMore: () => void; play: () => void }) {
+function Hint({ step, best, onMore, play }: { step: number; best: Advice & { why: string }; onMore: () => void; play: () => void }) {
   return (
     <section className="block hint">
       <h2>Hint {step} of 3</h2>
       {step === 1 && <p>Look at the piece on <b>{best.uci.slice(0, 2)}</b>. What could it do?</p>}
       {step === 2 && <p>Its best square is <b>{best.uci.slice(2, 4)}</b>. Can you see why?</p>}
-      {step >= 3 && <><p>The strongest move is <b>{best.san}</b> ({moveWords(best.san)}). <Explained text={best.why[0]?.text ?? ''} /></p><button onClick={play}>Show the line</button></>}
+      {step >= 3 && <><p>The strongest move is <b>{best.san}</b> ({moveWords(best.san)}). <Explained text={best.why} /></p><button onClick={play}>Show the line</button></>}
       {step < 3 && <button onClick={onMore}>Tell me more</button>}
     </section>
   )
+}
+
+/** Extra detail stays closed for beginners, so the panel says one thing at a time. */
+function Deeper({ simple, children }: { simple: boolean; children: React.ReactNode }) { return simple ? <More title="More from the coach">{children}</More> : <>{children}</> }
+const stageWords = (s: Stage) => (s.map ? `Phase ${s.map.phase} of ${s.map.of}: ${s.map.name}.` : s.stage === 'opening' ? s.aim : s.stage === 'middlegame' ? `We are in the middlegame. Our aim: ${s.aim} ${s.steps[0] ?? ''}` : `We are in the endgame now. ${s.name}. Our aim: ${s.aim} ${s.steps[0] ?? ''}`)
+/** Where we are in the game, and the one aim of this part. */
+function StageBlock({ s, draw }: { s: Stage; draw: (d: Drawing) => void }) {
+  return <section className="block"><ol className="stages" aria-label="Part of the game">{(['opening', 'middlegame', 'endgame'] as const).map((x) => <li key={x} aria-current={x === s.stage ? 'step' : undefined}>{cap(x)}</li>)}</ol>
+    {s.map ? <><h2>Phase {s.map.phase} of {s.map.of}: {s.map.name}</h2><ul className="ticks">{s.map.steps.map((x) => <li key={x.step.san} className={x.done ? 'done' : undefined}>{x.done ? '✓' : '○'} {cap(moveWords(x.step.san))}</li>)}</ul></>
+      : <>{s.stage === 'endgame' && <p className="muted small">{s.name}</p>}<h2>Our aim: {s.aim}</h2><ol className="aim-steps">{s.steps.map((x) => <li key={x}><Explained text={x} /></li>)}</ol></>}
+    {(s.draw.arrows.length > 0 || s.draw.marks.length > 0 || s.lesson) && <div className="row">{(s.draw.arrows.length > 0 || s.draw.marks.length > 0) && <button className="line-btn" onClick={() => draw(s.draw)}>Show me where</button>}{s.lesson && <button className="line-btn" onClick={() => go(`learn/endgame/${s.lesson}`)}>Learn this endgame</button>}</div>}</section>
 }
 
 function More({ title, children }: { title: string; children: React.ReactNode }) {

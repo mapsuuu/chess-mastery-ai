@@ -47,7 +47,7 @@ test('master game stops at the key move, hides it, and explains it after the gue
 })
 
 test('opening trainer and lesson checks', async ({ page }) => {
-  await open(page, 'learn/openings/italian'); await move(page, 'd2', 'd4'); await expect(page.getByText('d4 is not the move')).toBeVisible()
+  await open(page, 'learn/openings/italian'); await page.getByRole('button', { name: 'Every move' }).click(); await move(page, 'd2', 'd4'); await expect(page.getByText('d4 is not the move')).toBeVisible()
   await move(page, 'e2', 'e4'); await expect(page.getByText('You play e4')).toBeVisible()
   await page.goto('/#/learn/positional/isolated'); await page.getByText('Three quick questions first').click(); await expect(page.getByText('Exercise 1 of 3')).toBeVisible()
   await page.locator('[data-square=e4]').click(); await expect(page.locator('.notice').filter({ hasText: 'The answer is' })).toBeVisible()
@@ -84,12 +84,12 @@ test('make an own opening, see its mark, save it, practise it and play it', asyn
   await expect(list).toHaveText('1. e4 e5 2. Nf3 Nc6 3. Bc4'); await expect(page.getByText('This is known as')).toContainText('Italian Game'); await expect(page.getByText('out of 10 for soundness')).toBeVisible({ timeout: 20000 })
   await page.getByLabel('Name your opening').fill('My quiet storm'); await page.getByRole('button', { name: 'Save it' }).click(); await expect(page.locator('h1')).toHaveText('My quiet storm')
   await move(page, 'e2', 'e4'); await expect(page.getByText('Play move 2 for White')).toBeVisible()
-  await page.getByText('Play a game with it').click(); await expect(page.getByText('The next move in this opening is')).toBeVisible({ timeout: 20000 })
+  await page.getByText('Play a game with it').click(); await expect(page.getByText(/^In the .*: /)).toBeVisible({ timeout: 20000 })
   await page.goto('/#/learn/openings'); await expect(page.getByText('My quiet storm')).toBeVisible(); await page.reload(); await expect(page.getByText('My quiet storm')).toBeVisible()
 })
 
 test('ratings, game phases and long checkmates are easy to find', async ({ page }) => {
-  await open(page, 'learn/openings/italian'); await page.getByRole('button', { name: 'About it' }).click(); await expect(page.getByText('Learner rating')).toBeVisible(); await expect(page.getByText('Weak sides')).toBeVisible()
+  await open(page, 'learn/openings/italian'); await page.getByRole('button', { name: 'About', exact: true }).click(); await expect(page.getByText('Learner rating')).toBeVisible(); await expect(page.getByText('Weak sides')).toBeVisible()
   await page.goto('/#/learn/middlegame'); await expect(page.getByText('Mate in 4', { exact: true })).toBeVisible(); await page.getByText('Mate in 5 or more', { exact: true }).click(); await expect(page.locator('h1')).toHaveText('Mate in five or more'); await expect(page.getByText(/to move\./)).toBeVisible()
   await page.goto('/#/learn/style'); await page.getByText('Mikhail Tal').first().click(); await expect(page.getByText('Three habits to borrow')).toBeVisible(); await expect(page.getByText('This needs 5 finished games')).toBeVisible()
 })
@@ -146,13 +146,13 @@ test('pages left behind by an interrupted book import are ignored', async ({ pag
 })
 
 test('an opening is taught step by step, with branches and a lesson that counts as done', async ({ page }) => {
-  await open(page, 'learn/openings/queens-gambit')
+  await open(page, 'learn/openings/queens-gambit'); await page.getByRole('button', { name: 'Every move' }).click()
   await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText('You play d4')).toBeVisible()
   await page.getByRole('button', { name: 'Next step' }).click(); await move(page, 'c2', 'c4')
   await expect(page.getByText('What can they play now?')).toBeVisible(); expect(await page.locator('.forks button').count()).toBeGreaterThan(7)
   await page.locator('.forks button', { hasText: 'dxc4' }).click(); await expect(page.getByText('They play dxc4')).toBeVisible()
   for (let i = 0; i < 30 && !(await page.getByRole('button', { name: 'Next lesson' }).count()); i++) await page.locator('.stepbar .ai-move, .stepbar .primary').click()
-  await expect(page.getByText('This lesson is finished.')).toBeVisible(); await page.reload(); await expect(page.getByText('1 of 10 done')).toBeAttached()
+  await expect(page.getByText('This lesson is finished.')).toBeVisible(); await page.reload(); await page.getByRole('button', { name: 'Every move' }).click(); await expect(page.getByText('1 of 10 done')).toBeAttached()
 })
 
 test('in practice the opponent answers differently after going back', async ({ page }) => {
@@ -168,7 +168,7 @@ test('AI move plays, explains and names the book, then goes on with the engine',
   await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText('AI played d4')).toBeVisible(); await expect(page.getByText(/From the book: Queen's Gambit/)).toBeVisible()
   await open2(page); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText(/Chosen by Stockfish/)).toBeVisible({ timeout: 20000 })
 })
-const open2 = async (page: Page, first = false) => { if (first) await open(page, 'play/new'); else await page.goto('/#/play/new'); await page.getByRole('button', { name: 'Start the game' }).click(); const c = page.getByRole('button', { name: 'Start new game' }); if (await c.count()) await c.click(); await expect(page.getByText('What to do now')).toBeVisible({ timeout: 25000 }) }
+const open2 = async (page: Page, first = false) => { if (first) await open(page, 'play/new'); else await page.goto('/#/play/new'); await page.getByLabel('Opening to practise').selectOption(''); await page.getByRole('button', { name: 'Start the game' }).click(); const c = page.getByRole('button', { name: 'Start new game' }); if (await c.count()) await c.click(); await expect(page.getByText('What to do now')).toBeVisible({ timeout: 25000 }) }
 
 test('AI move helps in a puzzle and in an endgame', async ({ page }) => {
   await open(page, 'puzzles/m2'); await page.getByRole('button', { name: 'AI move' }).click({ timeout: 20000 }); await expect(page.getByText(/^AI played /)).toBeVisible()
@@ -185,4 +185,32 @@ test('you can switch sides, and move for both sides', async ({ page }) => {
   await expect(page.getByText(/^Your opponent played /)).toBeVisible({ timeout: 20000 }); await expect(page.locator('.player').last()).toContainText('Your turn'); await expect(page.locator('.player').last().getByLabel('Black')).toBeVisible()
   await open2(page); await page.getByRole('button', { name: 'Both sides' }).click(); await move(page, 'e2', 'e4'); await expect(page.locator('.player').first()).toContainText('Your turn', { timeout: 15000 }); await move(page, 'e7', 'e5')
   await expect(page.locator('.player').last()).toContainText('Your turn', { timeout: 15000 }); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByText(/^AI played /)).toBeVisible({ timeout: 15000 }); await expect(page.locator('.player').first()).toContainText('Your turn')
+})
+
+test('a map is shown with own pieces only, then built from memory, and counts as learned', async ({ page }) => {
+  await open(page, 'learn/plan'); await page.getByRole('button', { name: 'Show me the map' }).click(); await expect(page.getByRole('heading', { name: 'Your map' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show me', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Pawn to d4' })).toBeVisible()
+  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await page.getByRole('button', { name: 'Now you build it' }).click(); await move(page, 'e2', 'e4'); await expect(page.getByText('is not in this phase')).toBeVisible()
+  for (const [a, b] of [['g1', 'f3'], ['d2', 'd4'], ['c1', 'f4'], ['c2', 'c3'], ['e2', 'e3'], ['b1', 'd2'], ['f1', 'd3'], ['e1', 'g1']]) await move(page, a, b)
+  await expect(page.getByText('Perfect. You know this map.')).toBeVisible(); await page.goto('/#/learn/plan'); await expect(page.getByRole('heading', { name: 'An attack: The ladder' })).toBeVisible()
+})
+
+test('every map can be built, also with traded pieces', async ({ page }) => {
+  await open(page, 'learn/openings/scandinavian'); await page.getByRole('button', { name: 'Build it yourself' }).click()
+  for (let i = 0; i < 14 && await page.getByRole('button', { name: 'Show me one' }).count(); i++) await page.getByRole('button', { name: 'Show me one' }).click()
+  await expect(page.getByRole('heading', { name: 'The map is ready' })).toBeVisible()
+})
+
+test('a famous attack: map, watch, then you play it', async ({ page }) => {
+  await open(page, 'learn/attacks/prison'); for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next', exact: true }).click(); await page.getByRole('button', { name: 'Watch the attack' }).click()
+  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Next', exact: true }).click(); await page.getByRole('button', { name: 'Now you do it' }).click()
+  await move(page, 'e2', 'c4'); await page.waitForTimeout(900); await move(page, 'g5', 'f7'); await page.waitForTimeout(900); await move(page, 'f7', 'h6'); await page.waitForTimeout(900); await move(page, 'c4', 'g8'); await page.waitForTimeout(900); await move(page, 'h6', 'f7')
+  await expect(page.getByRole('button', { name: 'Now real games' })).toBeVisible()
+})
+
+test('hint and AI move give the same move, and the game names its part', async ({ page }) => {
+  await open(page, 'play'); await setLive(page, { startFen: 'r4rk1/pp3ppp/2p5/3p4/3P4/2P1P3/PP3PPP/R4RK1 w - - 0 18' }); await myTurn(page)
+  await expect(page.locator('.stages [aria-current]')).toHaveText('Endgame'); const hint = page.getByRole('button', { name: 'Hint', exact: true })
+  for (let i = 0; i < 3; i++) await hint.click(); const san = await page.locator('.hint b').first().innerText(); await page.getByRole('button', { name: 'AI move' }).click(); await expect(page.getByRole('heading', { name: 'AI played ' + san, exact: true })).toBeVisible()
 })

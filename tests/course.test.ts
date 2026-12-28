@@ -36,11 +36,12 @@ describe('opening courses', () => {
   })
   it('reads a line with notes', () => { expect(readLine('d4 {One.} d5 c4 {Two.}')).toEqual({ moves: ['d4', 'd5', 'c4'], notes: { 1: 'One.', 3: 'Two.' } }) })
 })
+const PLAN = { w: 'london', e4: 'caro-kann', other: 'kings-indian' }
 describe('recommendation', () => {
-  it('starts a new player with a positional opening and continues what was begun', () => {
-    const p = emptyProfile(); expect(recommend(p).o.id).toBe('queens-gambit')
-    const it2 = openingById('italian')!; p.lessons[courseKey(it2, allCourses().find((c) => c.o.id === 'italian')!.lines[0])] = { done: true, at: 5 }
-    const a = recommend(p); expect(a.o.id).toBe('italian'); expect(a.done).toBe(1); expect(a.why).toMatch(/1 of/); expect(recommend(p, 'b').o.side).toBe('b')
+  it('follows the plan: first the map, then the lines of the same opening', () => {
+    const p = emptyProfile(); expect(recommend(p, 'w', PLAN).o.id).toBe('london'); expect(recommend(p, 'b', PLAN).o.id).toBe('caro-kann'); expect(recommend(p, 'w', { ...PLAN, w: 'italian' }).o.id).toBe('italian')
+    const l = openingById('london')!; p.lessons['map-london'] = { done: true, at: 5 }; p.lessons[courseKey(l, allCourses().find((c) => c.o.id === 'london')!.lines[0])] = { done: true, at: 6 }
+    const a = recommend(p, 'w', PLAN); expect(a.done).toBe(1); expect(a.why).toMatch(/1 of/)
   })
 })
 describe('voice', () => {

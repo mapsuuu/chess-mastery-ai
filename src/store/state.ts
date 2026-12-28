@@ -15,9 +15,10 @@ export interface Settings {
   /** The coach reads explanations aloud. */ voice: boolean
   useAi: boolean
   level: Level; style: Style; color: 'w' | 'b' | 'random'; clock: 0 | 10 | 15 | 30
+  /** The openings of "My plan": as White, against e4, and against everything else. */ plan: { w: string; e4: string; other: string }
   welcomed: boolean
 }
-export const defaults: Settings = { theme: 'dark', board: 'walnut', detail: 'simple', warnings: 'serious', evalBar: true, hints: true, sound: true, voice: true, useAi: false, level: 'casual', style: 'balanced', color: 'w', clock: 0, welcomed: false }
+export const defaults: Settings = { theme: 'dark', board: 'walnut', detail: 'simple', warnings: 'serious', evalBar: true, hints: true, sound: true, voice: true, useAi: false, level: 'casual', style: 'balanced', color: 'w', clock: 0, plan: { w: 'london', e4: 'caro-kann', other: 'kings-indian' }, welcomed: false }
 
 export interface LiveGame { id: string; at: number; pgn: string; startFen: string | null; me: 'w' | 'b'; level: Level; style: Style; clock: number; left: { w: number; b: number }; seconds: (number | undefined)[]; opening: string | null; warned: number; undone: number; /** You move for both colours; this one is at the bottom of the board. */ both?: 'w' | 'b' | null; /** You changed sides or moved for both, so it is practice and not a result. */ mixed?: boolean; /** What the coach said about weak moves, reused by the review. */ seen?: Assessment[] }
 

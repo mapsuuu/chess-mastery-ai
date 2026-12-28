@@ -28,24 +28,28 @@ import { Guided, Varied } from './Course.tsx'
 import { AiButton, Recommend, spoken } from '../ui/Coach.tsx'
 import { say } from '../ui/voice.ts'
 import { tell } from '../coach/course.ts'
+import { ATTACKS } from '../content/attacks.ts'
+import { blueprintOf } from '../content/blueprints.ts'
+import { AttackPage, Attacks, MapView, MyPlan } from './Map.tsx'
 import { MyStyle } from './MyStyle.tsx'
 import { MyList, numbered, OwnOpenings } from './Own.tsx'
 
-type Area = 'openings' | 'middlegame' | 'endgame' | 'style' | 'words'
-const AREAS: [Area, string][] = [['openings', 'Openings'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame'], ['style', 'My style'], ['words', 'Chess words']]
+type Area = 'plan' | 'openings' | 'middlegame' | 'endgame' | 'style' | 'words'
+const AREAS: [Area, string][] = [['plan', 'My plan'], ['openings', 'Openings'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame'], ['style', 'My style'], ['words', 'Chess words']]
 const LEAD: Record<Area, string> = {
-  openings: 'Good first moves, and the reasons behind them.', middlegame: 'Your pieces are out. Now find plans, and spot tricks.', endgame: 'Checkmates and exact endings: how to finish the game.', style: 'Learn from a great player, and find your own way to play.', words: 'Every chess word in this app, in plain English.' }
+  plan: 'What to play, what to learn, and what comes next. The coach decides, you can change it.', openings: 'Good first moves, and the reasons behind them.', middlegame: 'Your pieces are out. Now find plans, and spot tricks.', endgame: 'Checkmates and exact endings: how to finish the game.', style: 'Learn from a great player, and find your own way to play.', words: 'Every chess word in this app, in plain English.' }
 
 export function Learn({ route }: { route: string[] }) {
-  const area = (route[0] === 'tactics' || route[0] === 'positional' || route[0] === 'plans' ? 'middlegame' : AREAS.some(([a]) => a === route[0]) ? route[0] : 'openings') as Area
+  const area = (route[0] === 'tactics' || route[0] === 'positional' || route[0] === 'plans' ? 'middlegame' : AREAS.some(([a]) => a === route[0]) ? route[0] : 'plan') as Area
   if (area === 'openings' && (route[1] === 'new' || route[1]?.startsWith('my-'))) return <OwnOpenings key={route[1]} id={route[1]} />
+  if (route[0] === 'attacks') { const a = ATTACKS.find((x) => x.id === route[1]); if (a) return <AttackPage key={a.id} a={a} /> }
   if (route[0] === 'plans') { const p = PLANS.find((x) => x.id === route[1]); if (p) return <PlanPage key={p.id} p={p} /> }
   if (route[1] && area === 'openings') { const o = openingById(route[1]); if (o) return <OpeningPage key={o.id} o={o} /> }
   if (route[1]) { const l = lessonById(route[1]); if (l) return <LessonPage key={l.id} l={l} /> }
   return (
     <Page title="Academy" lead={LEAD[area]}>
       <Tabs label="Subject" value={area} onChange={(a) => go(`learn/${a}`)} items={AREAS} />
-      {area === 'openings' ? <Openings /> : area === 'words' ? <Words /> : area === 'style' ? <MyStyle /> : area === 'middlegame' ? <Middlegame /> : <Endgame />}
+      {area === 'plan' ? <MyPlan onPlay={startWith} /> : area === 'openings' ? <Openings /> : area === 'words' ? <Words /> : area === 'style' ? <MyStyle /> : area === 'middlegame' ? <Middlegame /> : <Endgame />}
     </Page>
   )
 }
@@ -59,6 +63,7 @@ function Middlegame() {
         <p>Nothing to win and nothing to defend? Then make a plan. The lessons below show you how, one step at a time.</p></section>
       <section className="stack"><h2>Think it through</h2><p className="muted">One position from a master game, five small steps. You look, choose, see the answer, and then use the idea yourself.</p><PlanList /></section>
       <section className="stack"><h2>Plans and good squares</h2><p className="muted">What to do when there is nothing to win at once.</p><LessonList area="positional" /></section>
+      <section className="stack"><h2>Famous attacks</h2><p className="muted">First a map: where your pieces must stand. Then the attack, step by step. Then you do it.</p><Attacks /></section>
       <section className="stack"><h2>Checkmates in real games</h2><p className="muted">From one move to five and more.</p><Mates /></section>
       <section className="stack"><h2>Tactics</h2><p className="muted">Short tricks that win material or give checkmate.</p><LessonList area="tactics" /></section>
     </div>
@@ -130,7 +135,7 @@ function Openings() {
 export const startWith = (o: Opening) => { setSettings({ color: o.side }); go(`play/new/${o.id}`) }
 
 function OpeningPage({ o }: { o: Opening }) {
-  const [tab, setTab] = useState<'steps' | 'practise' | 'about'>('steps')
+  const [tab, setTab] = useState<'map' | 'steps' | 'practise' | 'about'>(() => (blueprintOf(o.id) ? 'map' : 'steps'))
   const [sure, setSure] = useState<string[] | null>(null)
   const line = useLine()
   const base = new Chess().fen()
@@ -142,8 +147,8 @@ function OpeningPage({ o }: { o: Opening }) {
   const askPlay = (moves: string[] = []) => (getState().live?.pgn ? setSure(moves) : play(moves))
   return (
     <Page wide title={o.name} lead={`${o.side === 'w' ? 'For White' : 'For Black'}. Family ${o.eco} in opening books${code && code !== o.eco ? `, this line is ${code}` : ''}.`} actions={<button onClick={() => go('learn/openings')}>All openings</button>}>
-      <Tabs label="View" value={tab} onChange={(t) => { line.close(); setTab(t) }} items={[['steps', 'Learn step by step'], ['practise', 'Practise'], ['about', 'About it']]} />
-      {tab === 'steps' ? <Guided o={o} onPractise={() => setTab('practise')} /> : tab === 'practise' ? <Varied o={o} onPlayOn={askPlay} /> : (
+      <Tabs label="View" value={tab} onChange={(t) => { line.close(); setTab(t) }} items={[['map', 'The map'], ['steps', 'Every move'], ['practise', 'Practise'], ['about', 'About']]} />
+      {tab === 'map' ? <MapView o={o} onPlay={() => askPlay()} /> : tab === 'steps' ? <Guided o={o} onPractise={() => setTab('practise')} /> : tab === 'practise' ? <Varied o={o} onPlayOn={askPlay} /> : (
         <div className="study">
           <div className="hold"><Board fen={line.view?.fen ?? main} side={o.side} last={line.view?.uci} />
             {line.line ? <LineBar v={line} back="Close the line" /> : <p className="muted small">The position after the main moves.</p>}
