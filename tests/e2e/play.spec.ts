@@ -5,7 +5,10 @@ test('play, get feedback, take back and redo', async ({ page }) => {
   const t0 = Date.now(); await move(page, 'e2', 'e4')
   await expect(page.getByText('Your opponent played')).toBeVisible({ timeout: 20000 }); await myTurn(page)
   expect(Date.now() - t0).toBeLessThan(8000)
-  await expect(page.getByText(/Your move( before)?: e4/).first()).toBeVisible()
+  // After a threatening reply the danger comes first, and the note about your move is folded away.
+  const note = page.getByText(/Your move( before)?: e4/).first(); await expect(note).toBeAttached()
+  if (!(await note.isVisible())) await page.getByText('More from the coach').click()
+  await expect(note).toBeVisible()
   const after = await fen(page)
   await page.getByText('Take back').click(); await myTurn(page); expect(await fen(page)).toMatch(/^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP/)
   await page.getByRole('button', { name: 'Redo' }).click(); await expect.poll(() => fen(page)).toBe(after)
@@ -42,15 +45,15 @@ test('castling, en passant and promotion work on the board', async ({ page }) =>
 
 test('keyboard only: choose a square, see it announced, and move', async ({ page }) => {
   await open(page); await setLive(page, {}); await myTurn(page)
-  await page.locator('[data-square=e2]').focus(); await page.keyboard.press('Enter')
-  await expect(page.locator('[data-square=e4]')).toHaveAttribute('aria-label', /you can move here/)
+  await page.locator('[data-square=e2]').first().focus(); await page.keyboard.press('Enter')
+  await expect(page.locator('[data-square=e4]').first()).toHaveAttribute('aria-label', /you can move here/)
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter')
   await expect.poll(() => fen(page)).toContain('4P3')
 })
 
 test('drag and drop, and illegal moves are refused', async ({ page }) => {
   await open(page); await setLive(page, {}); await myTurn(page)
-  const c = async (s: string) => { const b = (await page.locator(`[data-square=${s}]`).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+  const c = async (s: string) => { const b = (await page.locator(`[data-square=${s}]`).first().boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
   const drag = async (a: string, b: string) => { await page.mouse.move(...await c(a)); await page.mouse.down(); await page.mouse.move(...await c(b), { steps: 6 }); await page.mouse.up() }
   const s = await fen(page); await drag('e2', 'e5'); expect(await fen(page)).toBe(s); await drag('e2', 'e4'); await expect.poll(() => fen(page)).not.toBe(s)
 })

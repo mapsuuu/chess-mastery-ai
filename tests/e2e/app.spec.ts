@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, fen, move, myTurn, open, setLive, test } from './helpers.ts'
 
-const SCREENS = ['', 'play/new', 'ajay', 'ajay/learn', 'ajay/places', 'ajay/puzzles', 'daily', 'learn/openings', 'learn/openings/italian', 'learn/openings/new', 'learn/middlegame', 'learn/endgame', 'learn/style', 'more', 'learn/tactics', 'learn/tactics/decoy', 'learn/positional/outposts', 'learn/endgame/lucena', 'learn/words', 'puzzles', 'puzzles/m1', 'puzzles/own', 'masters', 'masters/tal', 'masters/tal-larsen', 'review', 'books', 'progress', 'settings', 'lab', 'nonsense']
+const SCREENS = ['', 'play/new', 'ajay', 'ajay/learn', 'ajay/places', 'ajay/puzzles', 'ajay/traps', 'ajay/traps/trap-1', 'daily', 'learn/openings', 'learn/openings/italian', 'learn/openings/new', 'learn/middlegame', 'learn/endgame', 'learn/style', 'more', 'learn/tactics', 'learn/tactics/decoy', 'learn/positional/outposts', 'learn/endgame/lucena', 'learn/words', 'puzzles', 'puzzles/m1', 'puzzles/own', 'masters', 'masters/tal', 'masters/tal-larsen', 'review', 'books', 'progress', 'settings', 'lab', 'nonsense']
 test('every screen opens on a computer and a phone, in both themes, without sideways scrolling', async ({ page }) => {
   await open(page)
   for (const [w, h] of [[1920, 1080], [1366, 740], [1024, 768], [820, 1180], [740, 360], [412, 915], [320, 568]]) { await page.setViewportSize({ width: w, height: h }); for (const s of SCREENS) {
@@ -256,4 +256,16 @@ test('Ajay Mode: you are Black against Ajay AI, and the puzzles and the guide op
   await myTurn(page); await move(page, 'a7', 'a5'); await expect.poll(async () => (await fen(page)).split('/').slice(4).join('/'), { timeout: 20000 }).not.toBe('4P3/8/PPPP1PPP/RNBQKBNR')
   await page.goto('/#/ajay/puzzles'); await expect(page.getByText(/to move\. /)).toBeVisible()
   const r = await page.request.get('/ajay-guide.pdf'); expect((await r.body()).subarray(0, 4).toString()).toBe('%PDF')
+})
+
+test('Ajay Traps: bait, punish, play; and the stage, aim and target are shown', async ({ page }) => {
+  await open(page, 'ajay'); await page.getByRole('button', { name: /^Ajay Traps/ }).click(); await page.locator('.list .item').first().click()
+  await page.getByRole('button', { name: /^Play / }).first().click(); await expect(page.getByText('But it is a mistake.').first()).toBeVisible(); await page.getByRole('button', { name: 'Find the punishment' }).click()
+  const t = await page.evaluate(async () => (await (await fetch('data/ajay.json')).json()).big[0] as { solution: string[] })
+  await expect(page.getByText(/to move\. /)).toBeVisible()
+  for (let i = 0; i < t.solution.length; i += 2) { if (i) await page.waitForTimeout(800); await move(page, t.solution[i].slice(0, 2), t.solution[i].slice(2, 4)) }
+  await page.getByRole('button', { name: 'Play it against the AI' }).click(); await page.getByRole('button', { name: 'Start the game' }).click(); await myTurn(page)
+  await page.goto('/#/ajay/traps'); await expect(page.getByText('✓ Learned')).toBeVisible()
+  await page.goto('/#/ajay'); await page.getByRole('button', { name: /Play it as White/ }).click(); await myTurn(page)
+  await expect(page.getByText('The position we want', { exact: true })).toBeVisible(); await expect(page.getByText('In the Ajay Gambit:')).toBeVisible(); await expect(page.getByText('Phase 1 of 3: Offer the pawn')).toBeVisible()
 })

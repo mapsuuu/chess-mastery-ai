@@ -9,11 +9,11 @@ import { aiProvider, reword } from '../coach/llm.ts'
 import { OPENINGS } from '../content/openings.ts'
 import { openingName } from '../content/names.ts'
 import { findOpening } from '../store/openings.ts'
-import { balance, fenAfter, NAME, pieces, toUci, VALUE } from '../core/board.ts'
+import { balance, fenAfter, NAME, parseUci, pieces, toUci, VALUE } from '../core/board.ts'
 import type { Claim, Color, PieceSymbol, Score, Square } from '../core/types.ts'
 import { coachEngine, opponentEngine } from '../engine/browser.ts'
 import { Cancelled } from '../engine/engine.ts'
-import { ajayMove, type AjayData } from '../ajay/ajay.ts'
+import { ajayMove, fromBook, noteFor, type AjayData } from '../ajay/ajay.ts'
 import { getJson } from '../ui/hooks.ts'
 import { acceptsDraw, chooseMove, LEVELS, STYLES } from '../opponent/opponent.ts'
 import { chessOf, endingOf, finish, follow, newGame, playBoth, switchSides, takeBack, winFor, withMove, type Ending } from '../store/game.ts'
@@ -30,6 +30,7 @@ import { question, report, type Question, type Report } from '../coach/assessmen
 import { currentLevel } from '../training/path.ts'
 import { blueprintOf } from '../content/blueprints.ts'
 import { planOpening } from '../training/recommend.ts'
+import { StageBlock } from '../ui/StageBlock.tsx'
 import { AiButton, GamePlan, MicButton, MoveReason, ReadAloud, spoken, VoiceSwitch } from '../ui/Coach.tsx'
 import { hush, quiet, say } from '../ui/voice.ts'
 
@@ -57,7 +58,10 @@ function Table({ game }: { game: LiveGame }) {
 
   const opener = history[0]?.san
   const plan = useMemo(() => (!game.opening || game.startFen ? undefined : game.opening === 'plan' ? planOpening(s.plan, me, opener) : findOpening(game.opening)), [game.opening, game.startFen, s.plan, me, opener])
-  const map = useMemo(() => (plan ? blueprintOf(plan.id) : undefined), [plan])
+  /** You play the Ajay Gambit yourself, as White. */
+  const own = game.opening === 'ajay' && me === 'w' && !game.startFen
+  const planName = own ? 'Ajay Gambit' : plan?.name ?? ''
+  const map = useMemo(() => (own ? blueprintOf('ajay') : plan ? blueprintOf(plan.id) : undefined), [own, plan])
   const stage = useMemo(() => stageOf(fen, me, map, history), [fen, me, map, history])
   /** In Ajay Mode the computer is Ajay AI, and it always has White. */
   const rival = game.opening === 'ajay' && me === 'b' && !game.both
@@ -133,7 +137,8 @@ function Table({ game }: { game: LiveGame }) {
           const last = history.at(-1)
           const b = await briefing(coachEngine, fen, me, opt)
           if (stop.signal.aborted) return
-          const d = await decide(coachEngine, fen, me, plan, map, history, b, opt)
+          const book = own ? history.length ? fromBook((await getJson<AjayData>('data/ajay.json')).book, fen) : { uci: 'e2e4' } : null
+          const d: Advice | null = book ? { uci: book.uci, san: new Chess(fen).move(parseUci(book.uci)).san, from: 'book', note: noteFor(fen, book.uci), line: [] } : await decide(coachEngine, fen, me, plan, own ? undefined : map, history, b, opt)
           if (stop.signal.aborted) return
           setAdvice(d && { ...d, fen }); setBrief(b); setScore(b.analysis.lines[0]?.score ?? null)
           const claims = last ? await explainOpponentMove(coachEngine, last.before, last.uci, me, { ...opt, depth: 11 }) : []
@@ -179,7 +184,7 @@ function Table({ game }: { game: LiveGame }) {
     const { uci, san } = best
     const told = tell(fen, uci, me, best.note)
     const rest = best.line.slice(1, 3)
-    const p: Partner = { ply: history.length, san, told, book: best.from === 'engine' ? undefined : `${plan!.name}${best.from === 'map' ? '' : best.variation ? `: ${best.variation}` : ', main line'}`, where: best.where, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
+    const p: Partner = { ply: history.length, san, told, book: best.from === 'engine' ? undefined : `${planName}${best.from === 'map' ? '' : best.variation ? `: ${best.variation}` : ', main line'}`, where: best.where, then: rest.length === 2 ? `The engine expects ${rest[0]}. Then you can play ${rest[1]}.` : undefined }
     helped.current = !game.both; setTab('coach'); setPartner(p); commit(uci, null)
     say(`${spoken('AI played', san, told)} ${p.then ?? ''}`)
   }
@@ -300,7 +305,7 @@ function Table({ game }: { game: LiveGame }) {
                   {!mine ? <Busy>Your opponent is thinking</Busy> : brief?.fen !== fen ? <Busy>The coach is looking at the position</Busy> : <>
                     {plan && plan.side === me && history.length < 2 && OPENING_PLANS.has(plan.id) && <More title={`Our plan: ${plan.name}`}><GamePlan o={plan} /></More>}
                     {best && <section className="block"><h2>What to do now</h2><p><b>{jobOf(fen, best.uci)}</b>{(brief.urgent || brief.stance === 'defend') && <> <Explained text={brief.stanceWhy} /></>}</p>
-                      {best.from !== 'engine' && !hint ? <p>In the {plan!.name}: <b>{moveWords(best.san)}</b> ({best.san}). {best.note && plan!.side === me && <Explained text={best.note} />}</p> : !hint && <p className="muted small">Try to find it yourself. Hint helps you a little. AI move plays the same move and explains it.</p>}</section>}
+                      {best.from !== 'engine' && !hint ? <p>In the {planName}: <b>{moveWords(best.san)}</b> ({best.san}). {best.note && (own || plan!.side === me) && <Explained text={best.note} />}</p> : !hint && <p className="muted small">Try to find it yourself. Hint helps you a little. AI move plays the same move and explains it.</p>}</section>}
                     <Deeper simple={s.detail === 'simple'}>
                     <section className="block"><h2>The position: {STANCE[brief.stance]}</h2><p><Explained text={brief.stanceWhy} /></p><Claims claims={s.detail === 'simple' ? brief.plan.slice(0, 2) : brief.plan} draw={setDrawing} plain={s.detail === 'simple'} /></section>
                     {s.detail === 'simple' && brief.plan.length > 2 && <More title="One more idea"><Claims claims={brief.plan.slice(2)} draw={setDrawing} plain /></More>}
@@ -408,15 +413,6 @@ function AssessBlock({ a, san, why, onPick, onShow, onClose }: { a: { q: Questio
     <div><p className="muted small">Our aim</p><h2>{r.aim}</h2>{r.steps.map((x) => <p key={x}>{x}</p>)}</div>
     <div><p className="muted small">One good move</p><p><b>{cap(moveWords(san))}</b> ({san}). <Explained text={why} /></p></div>
     <div className="row"><button className="line-btn" onClick={onShow}>Show me on the board</button><button className="line-btn" onClick={onClose}>Close</button></div></section>
-}
-const SIGN = { done: '✓', now: '●', next: '○', skipped: '–' }
-function StageBlock({ s, draw, paused }: { s: Stage; draw: (d: Drawing) => void; paused?: boolean }) {
-  return <section className="block"><ol className="stages" aria-label="Part of the game">{(['opening', 'middlegame', 'endgame'] as const).map((x) => <li key={x} aria-current={x === s.stage ? 'step' : undefined}>{cap(x)}</li>)}</ol>
-    {s.journey && s.stage !== 'endgame' && <ol className="journey" aria-label="Phases of the opening">{s.journey.map((p, i) => <li key={p.name} className={p.state}>{SIGN[p.state]} Phase {i + 1}: {p.name}{p.state === 'done' ? ', completed' : p.state === 'skipped' ? ', skipped' : ''}{p.why && (p.state === 'skipped' ? s.stage === 'opening' : p.state !== 'next') && <span className="muted small"> {p.why}</span>}</li>)}</ol>}
-    {paused && s.map && <p className="notice bad"><b>The plan waits. First answer the danger.</b></p>}
-    {s.map ? <><h2>Phase {s.map.phase} of {s.map.of}: {s.map.name}</h2><ul className="ticks">{s.map.steps.map((x) => <li key={x.step.san} className={x.done ? 'done' : undefined}>{x.done ? '✓' : '○'} {cap(moveWords(x.step.san))}</li>)}</ul></>
-      : <>{s.stage === 'endgame' && <p className="muted small">{s.name}</p>}<h2>Our aim: {s.aim}</h2><ol className="aim-steps">{s.steps.map((x) => <li key={x}><Explained text={x} /></li>)}</ol></>}
-    {(s.draw.arrows.length > 0 || s.draw.marks.length > 0 || s.lesson) && <div className="row">{(s.draw.arrows.length > 0 || s.draw.marks.length > 0) && <button className="line-btn" onClick={() => draw(s.draw)}>Show me where</button>}{s.lesson && <button className="line-btn" onClick={() => go(`learn/endgame/${s.lesson}`)}>Learn this endgame</button>}</div>}</section>
 }
 
 function More({ title, children }: { title: string; children: React.ReactNode }) {

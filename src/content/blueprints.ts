@@ -4,7 +4,7 @@ import { Chess } from 'chess.js'
 import { NAME, toUci, withTurn } from '../core/board.ts'
 import type { Color, PieceSymbol, Square } from '../core/types.ts'
 
-export interface MapStep { san: string; why: string; /** Position after the step, with your pieces only. */ fen: string; uci: string; piece: PieceSymbol; to: Square; trade?: boolean }
+export interface MapStep { san: string; why: string; /** Position after the step, with your pieces only. */ fen: string; uci: string; piece: PieceSymbol; to: Square; trade?: boolean; /** Any good square for this bishop counts. */ any?: boolean }
 export interface MapPhase { name: string; steps: MapStep[] }
 export interface Middle { aim: string; /** Where to put pressure. */ press: Square[]; arrows: string[]; steps: string[] }
 export interface Blueprint { id: string; side: Color; start: string; phases: MapPhase[]; middle: Middle }
@@ -99,6 +99,10 @@ const RAW: Record<string, Raw> = {
     ['Build the castle', 'Bg7 {Looks down the long diagonal.} O-O {Your king is safe.} d6 {Helps the e-pawn.}'],
     ['Get ready to attack', 'Qe8 {The queen can go to the king\'s side.} Nc6 {The last knight comes out.} e5 {Takes the middle.}']],
     aim: 'Attack the white king.', press: 'e4 g2', arrows: 'e8h5 f5f4', steps: ['Push the pawn to f4.', 'Queen to h5.', 'Attack near the white king.'] },
+  ajay: { p: [['Offer the pawn', 'e4 {A pawn in the middle.} d4 {This is the gambit. You offer a pawn. If they take it, your pieces come out fast.}'],
+    ['Bring out the pieces', 'Nf3 {The knight comes out and attacks the middle.} Bd3* {The bishop comes out. On c4 it looks at f7, on d3 it looks at h7.} Nc3 {The second knight comes out.}'],
+    ['Build the castle', 'O-O {Your king is safe, and your rook can join the attack.}']],
+    aim: 'Attack the black king.', press: 'f7 h7', arrows: 'd3h7 c4f7 f3g5 f1e1', steps: ['Point your bishop at f7 or h7.', 'Put a rook on the open e-file.', 'Look for checks and free pieces.'] },
 }
 
 const EMPTY: Record<Color, string> = { w: '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1', b: 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b kq - 0 1' }
@@ -108,18 +112,20 @@ export function blueprintOf(id: string): Blueprint | undefined {
   const have = made.get(id); if (have) return have
   const side: Color = MAP_BLACK.has(id) ? 'b' : 'w'
   let fen = EMPTY[side]
-  const phases = raw.p.map(([name, text]) => ({ name, steps: [...text.matchAll(/(\S+) \{([^}]+)\}/g)].map(([, san, why]): MapStep => {
+  const phases = raw.p.map(([name, text]) => ({ name, steps: [...text.matchAll(/(\S+) \{([^}]+)\}/g)].map(([, raw, why]): MapStep => {
+    const any = raw.endsWith('*') || undefined; const san = raw.replace('*', '')
     const c = new Chess(fen, { skipValidation: true })
     if (san[0] === '-') { const to = san.slice(1) as Square; const p = c.remove(to); if (!p) throw new Error(`${id}: nothing on ${to}`); fen = c.fen(); return { san, why, fen, uci: '', piece: p.type, to, trade: true } }
     const m = c.move(san); fen = withTurn(c.fen(), side)
-    return { san, why, fen, uci: toUci(m), piece: m.piece, to: m.to as Square }
+    return { san, why, fen, uci: toUci(m), piece: m.piece, to: m.to as Square, any }
   }) }))
   const b: Blueprint = { id, side, start: EMPTY[side], phases, middle: { aim: raw.aim, press: raw.press.split(' ') as Square[], arrows: raw.arrows.split(' '), steps: raw.steps } }
   made.set(id, b)
   return b
 }
 const MAP_BLACK = new Set(['caro-kann', 'kings-indian', 'pirc', 'sicilian', 'dragon', 'french', 'scandinavian', 'petrov', 'nimzo', 'qgd', 'slav', 'dutch'])
-export const MAP_IDS = Object.keys(RAW)
+/** The maps of the openings in the Academy. The Ajay Gambit has its own place. */
+export const MAP_IDS = Object.keys(RAW).filter((id) => id !== 'ajay')
 
 export interface PhaseState { name: string; state: 'done' | 'now' | 'next' | 'skipped'; /** Why something in it was left out. */ why?: string }
 export interface MapState { phases: PhaseState[]; phase: number; of: number; name: string; steps: { step: MapStep; done: boolean }[]; next: MapStep[]; complete: boolean }
@@ -138,6 +144,7 @@ export function mapState(b: Blueprint, fen: string, played: { san: string; to: s
     const there = c.get(s.to)
     if ((there?.color === b.side && there.type === s.piece) || mine.some((m) => m.to === s.to && m.piece === s.piece)) return 'done'
     const dark = (q: string) => (q.charCodeAt(0) + Number(q[1])) % 2
+    if (s.any && mine.some((m) => m.piece === s.piece && dark(m.to) === dark(s.to))) return 'done'
     return have.some((p) => p!.type === s.piece && (s.piece === 'b' ? dark(p!.square) === dark(s.to) : s.piece === 'p' ? p!.square[0] === s.to[0] && (b.side === 'w' ? p!.square[1] < s.to[1] : p!.square[1] > s.to[1]) : true)) ? 'open' : 'gone'
   }
   const all = b.phases.map((p) => ({ name: p.name, steps: p.steps.filter((s) => !s.trade).map((step) => ({ step, state: status(step) })) }))

@@ -15,7 +15,7 @@ export async function open(page: Page, path = '') {
   await page.goto('/'); const d = page.locator('dialog'); await d.waitFor(); await d.locator('.options button').first().click(); await expect(d).toHaveCount(0)
   if (path) await page.goto(`/#/${path}`)
 }
-export async function move(page: Page, a: string, b: string) { for (const s of [a, b]) { const x = (await page.locator(`[data-square=${s}]`).boundingBox())!; await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2) } }
+export async function move(page: Page, a: string, b: string) { for (const s of [a, b]) { const x = (await page.locator(`[data-square=${s}]`).first().boundingBox())!; await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2) } }
 export const fen = (page: Page) => page.locator('.board').first().getAttribute('data-fen')
 export const myTurn = (page: Page) => expect(page.getByText('What to do now')).toBeVisible({ timeout: 25000 })
 /** Puts a game into storage and opens it. */

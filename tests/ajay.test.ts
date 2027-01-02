@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ajayMove, avoidRepeat, key, repliesIn, type AjayData } from '../src/ajay/ajay.ts'
+import { stageOf } from '../src/coach/teacher.ts'
+import { blueprintOf } from '../src/content/blueprints.ts'
 import { check, start } from '../src/training/puzzles.ts'
 import { nodeEngine } from './node-engine.ts'
 
@@ -36,4 +38,26 @@ describe('Ajay Gambit', () => {
       s.solution.forEach((u, i) => { if (i % 2 === 0) expect(check(c.fen(), s.solution, i, u)).not.toBe('wrong'); c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }) }) }
   })
   it('shows the real results of every strength', () => { expect(d.results).toHaveLength(8); for (const r of d.results) expect(r.win + r.draw + r.loss).toBeGreaterThan(0) })
+})
+
+describe('Ajay Traps and aims', () => {
+  const go = (c: Chess, u: string) => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })
+  it('every trap is playable, leaves White fine, and was hard for the test opponents', () => {
+    expect(d.big.length).toBeGreaterThanOrEqual(8); expect(new Set(d.big.map((t) => t.id)).size).toBe(d.big.length)
+    for (const t of d.big) {
+      const c = new Chess(t.before); expect(go(c, t.bait).color).toBe('w'); expect(c.fen().split(' ')[0]).toBe(t.fen.split(' ')[0])
+      go(new Chess(t.fen), t.avoid); go(c, t.slip); for (const u of t.solution) go(c, u); if (t.mate) expect(c.isCheckmate()).toBe(true)
+      expect(t.fine).toBeGreaterThanOrEqual(49); expect(t.won - t.fine).toBeGreaterThanOrEqual(13); expect(t.fell / t.tried).toBeGreaterThanOrEqual(0.35); expect(t.safe).toBeLessThan(t.legal)
+    }
+  })
+  it('a deep search agrees that the best trap works', async () => {
+    const t = d.big[0]; const a = await engine.analyse(t.fen, { depth: 15 }); const c = new Chess(t.fen); go(c, t.slip); const b = await engine.analyse(c.fen(), { depth: 15 })
+    expect(a.lines[0].score.cp ?? 0).toBeGreaterThan(-40); expect(b.lines[0].score.mate ? 9999 : b.lines[0].score.cp!).toBeGreaterThan(130)
+  }, 30000)
+  it('shows the stage, the next squares with arrows, and the position we want', () => {
+    const map = blueprintOf('ajay')!; const c = new Chess(); const play = (...xs: string[]) => xs.forEach((x) => c.move(x)); const at = () => stageOf(c.fen(), 'w', map, c.history({ verbose: true }))
+    play('e4', 'e5', 'd4', 'exd4'); let s = at(); expect(s.stage).toBe('opening'); expect(s.journey!.map((p) => p.state)).toEqual(['done', 'now', 'next']); expect(s.draw.arrows.some((a) => a.from === 'g1' && a.to === 'f3')).toBe(true); expect(s.target!.text).toContain('castle')
+    play('Nf3', 'Nc6', 'Bc4', 'Bc5', 'O-O', 'Nf6', 'Nc3', 'd6'); s = at(); expect(s.stage).toBe('middlegame'); expect(s.journey!.every((p) => p.state === 'done')).toBe(true); expect(s.target!.arrows.length).toBeGreaterThan(0); expect(s.target!.text).toContain('f7')
+    const e = stageOf('8/5k2/8/3P4/8/5K2/8/8 w - - 0 50', 'w', map, []); expect(e.stage).toBe('endgame'); expect(e.target!.text).toContain('queen')
+  })
 })

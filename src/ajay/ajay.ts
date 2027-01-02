@@ -11,7 +11,9 @@ export type Book = Record<string, [string, number, number, number]>
 export interface Result { name: string; win: number; draw: number; loss: number }
 export interface Home { piece: string; from: string; to: string; share: number }
 export interface Trap { moves: string[]; slip: string; punish: string; before: number; after: number }
-export interface AjayData { trained: number; book: Book; results: Result[]; homes: Home[]; traps: Trap[]; puzzles: Puzzle[] }
+/** A strong trap from the training games. `fen` is the position in which Black goes wrong. */
+export interface BigTrap { id: string; name: string; stage: 'opening' | 'middlegame' | 'endgame'; before: string; bait: string; fen: string; slip: string; solution: string[]; avoid: string; /** White's chance to win, of 100. */ fine: number; won: number; /** How many of `tried` test opponents played a losing move here, and how many chose exactly `slip`. */ fell: number; times: number; tried: number; /** Black's safe moves, of all legal ones. */ safe: number; legal: number; gift: boolean; mate: number }
+export interface AjayData { trained: number; book: Book; results: Result[]; homes: Home[]; traps: Trap[]; big: BigTrap[]; puzzles: Puzzle[] }
 
 export const key = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
 export interface Answer { uci: string; score: Score; from: 'book' | 'engine' }

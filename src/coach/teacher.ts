@@ -2,7 +2,7 @@
 import { Chess } from 'chess.js'
 import { mapState, type Blueprint, type MapState, type PhaseState } from '../content/blueprints.ts'
 import type { Opening } from '../content/openings.ts'
-import { balance, other, pieces, relRank, toUci } from '../core/board.ts'
+import { balance, other, pieces, relRank, toUci, withTurn } from '../core/board.ts'
 import { phase, structure } from '../core/structure.ts'
 import type { Color, Square } from '../core/types.ts'
 import type { Engine, SearchOptions } from '../engine/engine.ts'
@@ -17,16 +17,19 @@ export interface Stage {
   name: string
   aim: string; steps: string[]; draw: Drawing
   map?: MapState
+  /** In this endgame we are ahead, or have a free pawn. */ won?: boolean
   /** The three phases of the opening, also after it is over. */ journey?: PhaseState[]
+  /** A picture of the position we want to reach. */ target?: Target
   /** The lesson that teaches this kind of endgame. */
   lesson?: string
 }
+export interface Target extends Drawing { fen: string; side: Color; text: string }
 type Played = { san: string; to: string; piece: string; color: string }[]
 const good = (...xs: Square[]) => xs.map((square) => ({ square, tone: 'good' as const }))
 const NOTHING: Drawing = { arrows: [], marks: [] }
 
 export function stageOf(fen: string, me: Color, map: Blueprint | undefined, played: Played): Stage {
-  const s = stage(fen, me, map, played); if (!map || map.side !== me) return s
+  const s0 = stage(fen, me, map, played); const s = { ...s0, target: targetOf(s0, me, map) }; if (!map || map.side !== me) return s
   const all = mapState(map, fen, played).phases
   return { ...s, journey: s.stage === 'opening' ? all : all.map((p) => (p.state === 'now' || p.state === 'next' ? { ...p, state: 'skipped', why: 'The opening is over, so it is not needed.' } : p)) }
 }
@@ -51,9 +54,24 @@ function stage(fen: string, me: Color, map: Blueprint | undefined, played: Playe
   const left = pieces(new Chess(fen)).filter((x) => !'pk'.includes(x.type)).length
   const canCastle = new RegExp(me === 'w' ? '[KQ]' : '[kq]').test(fen.split(' ')[2])
   if (m ? !m.complete && left > 9 && Number(fen.split(' ')[5]) <= 20 && (asleep > 0 || canCastle) : p === 'opening' && asleep > 0) {
-    return { stage: 'opening', name: 'Opening', aim: m ? `${m.name}.` : 'Bring out your pieces and castle.', steps: m ? [] : ['A pawn in the middle.', 'Knights and bishops come out.', 'Castle.'], draw: m ? { arrows: [], marks: good(...m.next.slice(0, 3).map((s) => s.to)) } : NOTHING, map: m }
+    return { stage: 'opening', name: 'Opening', aim: m ? `${m.name}.` : 'Bring out your pieces and castle.', steps: m ? [] : ['A pawn in the middle.', 'Knights and bishops come out.', 'Castle.'], draw: m ? { arrows: waysTo(fen, me, m), marks: good(...m.next.slice(0, 3).map((s) => s.to)) } : NOTHING, map: m }
   }
   return middlegame(fen, me, map)
+}
+
+/** Arrows from your pieces to their next places, when one move is enough. */
+function waysTo(fen: string, me: Color, m: MapState): Drawing['arrows'] {
+  let c: Chess; try { c = new Chess(withTurn(fen, me)) } catch { return [] }
+  const all = c.moves({ verbose: true })
+  return m.next.slice(0, 3).flatMap((s) => { const x = all.find((y) => (s.san.startsWith('O-O') ? y.san === s.san : y.piece === s.piece && y.to === s.to)); return x ? [{ from: x.from as Square, to: x.to as Square, tone: 'good' as const }] : [] })
+}
+/** The goal as a picture: our own pieces on the squares we want. Endgames show the winning idea. */
+function targetOf(s: Stage, me: Color, map?: Blueprint): Target | undefined {
+  if (s.stage === 'endgame') return s.won ? { side: me, fen: me === 'w' ? '8/4k3/8/3PK3/8/8/8/8 w - - 0 1' : '8/8/8/8/3pk3/8/4K3/8 b - - 0 1', arrows: [{ from: me === 'w' ? 'd5' : 'd4', to: me === 'w' ? 'd8' : 'd1', tone: 'good' }], marks: [], text: 'Your king walks next to your free pawn. The pawn becomes a queen.' } : undefined
+  if (!map || map.side !== me) return undefined
+  const fen = map.phases.at(-1)!.steps.at(-1)!.fen; const c = new Chess(fen, { skipValidation: true })
+  if (s.stage === 'opening') return { side: me, fen, arrows: [], marks: good(...(s.map?.next ?? []).map((x) => x.to)), text: s.map?.next.length ? `Still to do: ${s.map.next.map((x) => (x.san.startsWith('O-O') ? 'castle' : `${{ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[x.piece]} to ${x.to}`)).join(', ')}.` : 'All pieces are ready.' }
+  return { side: me, fen, arrows: map.middle.arrows.filter((a) => c.get(a.slice(0, 2) as Square)?.color === me).map((a) => ({ from: a.slice(0, 2) as Square, to: a.slice(2) as Square, tone: 'good' as const })), marks: map.middle.press.map((square) => ({ square, tone: 'bad' as const })), text: `${map.middle.aim} Press on ${map.middle.press.join(' and ')}.` }
 }
 
 const TARGETS: Record<string, string> = { a: 'queen\'s side', b: 'queen\'s side', c: 'queen\'s side', f: 'king\'s side', g: 'king\'s side', h: 'king\'s side' }
@@ -105,7 +123,7 @@ function endgame(fen: string, me: Color): Stage {
   const run = far(a.passed, me); const stop = far(b.passed, foe)
   const mine = pieces(c, me); const rook = mine.some((p) => p.type === 'r')
   const middle = /[c-f][3-6]/.test(a.king.square)
-  const out = (aim: string, steps: (string | false)[], marks: Drawing['marks'] = [], arrows: Drawing['arrows'] = []): Stage => ({ stage: 'endgame', name: k.name, lesson: k.lesson, aim, steps: steps.filter((s): s is string => !!s).slice(0, 3), draw: { marks, arrows } })
+  const out = (aim: string, steps: (string | false)[], marks: Drawing['marks'] = [], arrows: Drawing['arrows'] = []): Stage => ({ stage: 'endgame', name: k.name, lesson: k.lesson, won: !k.lesson.endsWith('-mate') && (!!run || lead >= 2), aim, steps: steps.filter((s): s is string => !!s).slice(0, 3), draw: { marks, arrows } })
   if (k.lesson.endsWith('-mate')) return lead > 0 ? out('Checkmate the lone king.', ['Push their king to the edge of the board.', 'Bring your own king close to help.', 'Be careful: do not leave them without any move. That is a draw.'], [{ square: b.king.square, tone: 'good' }]) : out('Stay in the middle with your king.', ['Keep your king away from the edge.', 'Hope for a draw: if you have no move and no check, it is a draw.'])
   const kingStep = !middle && 'Walk your king to the middle.'
   const ahead = (s: Square, x: Color) => `${s[0]}${x === 'w' ? 8 : 1}` as Square

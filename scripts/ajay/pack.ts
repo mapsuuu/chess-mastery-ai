@@ -1,5 +1,5 @@
 // Puts book, results, favourite squares, slips and puzzles into public/data/ajay.json.
-// Run: node scripts/ajay/pack.ts <book.json> <games.json> <puzzles.json>
+// Run: node scripts/ajay/pack.ts <book.json> <games.json> <selected.json>
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
 import { winChance } from '../../src/core/score.ts'
@@ -20,6 +20,6 @@ for (const r of new Chess('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq 
 // The same position can come from two move orders. Show it once.
 const place = (t: Trap) => { const c = new Chess(); for (const m of [...t.moves, t.slip]) c.move(m); return c.fen().split(' ')[0] }
 const best = (traps as (Trap & { w: number })[]).sort((a, z) => z.w * (z.after - z.before) - a.w * (a.after - a.before)).filter((t, i, all) => all.findIndex((x) => x.moves.join() === t.moves.join() || place(x) === place(t)) === i).filter((t, i, all) => all.slice(0, i).filter((x) => x.moves[1] === t.moves[1]).length < 3).slice(0, 12).map(({ w: _, ...t }) => t)
-const data: AjayData = { trained: b.trained, book: b.book, results, homes, traps: best, puzzles: p }
+const data: AjayData = { trained: b.trained, book: b.book, results, homes, traps: best, big: p.big, puzzles: p.puzzles }
 writeFileSync('public/data/ajay.json', JSON.stringify(data))
 console.log(results, homes, best.map((t) => `${t.moves.join(' ')} ${t.slip}? ${t.punish} ${t.before}->${t.after}`), JSON.stringify(data).length)

@@ -4,6 +4,8 @@ import { Chess } from 'chess.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ajayMove, fromBook, noteFor, repliesIn, type AjayData, type Answer } from '../ajay/ajay.ts'
 import { tell } from '../coach/course.ts'
+import { milestone, stageOf, type Milestone } from '../coach/teacher.ts'
+import { blueprintOf } from '../content/blueprints.ts'
 import { parseUci, toUci } from '../core/board.ts'
 import { winChance } from '../core/score.ts'
 import type { Arrow, Square } from '../core/types.ts'
@@ -15,6 +17,9 @@ import { getState, setLive, useStore } from '../store/state.ts'
 import { Board } from '../ui/Board.tsx'
 import { Busy, cx, EvalBar, Explained, go, Page, Tabs } from '../ui/bits.tsx'
 import { AiButton, MoveReason, spoken, VoiceSwitch } from '../ui/Coach.tsx'
+import { StageBlock } from '../ui/StageBlock.tsx'
+import type { Drawing } from '../ui/Claims.tsx'
+import { Traps } from './AjayTraps.tsx'
 import { ExerciseView } from '../ui/Exercises.tsx'
 import { getJson, useAsync } from '../ui/hooks.ts'
 import { sound } from '../ui/sound.ts'
@@ -26,16 +31,24 @@ const arrow = (uci: string, tone: Arrow['tone']): Arrow => ({ from: uci.slice(0,
 
 export function playAjay() {
   const live = getState().live
-  if (live?.opening !== 'ajay' || !live.pgn || getState().games.some((g) => g.id === live.id)) setLive(newGame({ me: 'b', level: 'hard', style: 'attacker', clock: 0, opening: 'ajay' }))
+  if (live?.opening !== 'ajay' || live.me !== 'b' || !live.pgn || getState().games.some((g) => g.id === live.id)) setLive(newGame({ me: 'b', level: 'hard', style: 'attacker', clock: 0, opening: 'ajay' }))
   go('play')
 }
 
-export function Ajay({ route: [part] }: { route: string[] }) {
+/** You are White with the Ajay Gambit, and the coach shows stage, aim and arrows. */
+export function playAsWhite() {
+  const s = getState().settings; const live = getState().live
+  if (live?.opening !== 'ajay' || live.me !== 'w' || !live.pgn || getState().games.some((g) => g.id === live.id)) setLive(newGame({ me: 'w', level: s.level, style: s.style, clock: 0, opening: 'ajay' }))
+  go('play')
+}
+
+export function Ajay({ route: [part, id] }: { route: string[] }) {
   const { data, error } = useAsync(() => loadAjay(), [])
   const live = useStore((s) => s.live); const games = useStore((s) => s.games)
   const solved = useStore((s) => s.profile.attempts.filter((a) => a.ok && a.id.startsWith('ajay-')).length)
   if (!data) return <Page title="Ajay Mode">{error ? <p className="notice bad">{error}</p> : <Busy>Loading your opening</Busy>}</Page>
   if (part === 'learn') return <Learn d={data} />
+  if (part === 'traps') return <Traps d={data} id={id} />
   if (part === 'places') return <Places d={data} />
   if (part === 'puzzles') return <AjayPuzzles d={data} solved={solved} />
   const other = !!live?.pgn && live.opening !== 'ajay' && !games.some((g) => g.id === live.id)
@@ -46,8 +59,10 @@ export function Ajay({ route: [part] }: { route: string[] }) {
       <ul className="list">
         <li><button className="item" onClick={() => go('ajay/learn')}><b>Learn the opening</b><span>You play White. You also move Black, so you can ask "what if they play this?"</span></button></li>
         <li><button className="item" onClick={() => go('ajay/places')}><b>Best places for your pieces</b><span>Where White's pieces went in the test games.</span></button></li>
+        <li><button className="item" onClick={() => go('ajay/traps')}><b>Ajay Traps</b><span>{data.big.length} strong traps for the opening, the middlegame and the endgame.</span></button></li>
+        <li><button className="item" onClick={playAsWhite}><b>Play it as White</b><span>The coach shows where you are in the game, your aim, and arrows.{other ? ' This replaces the game you have open.' : ''}</span></button></li>
         <li><button className="item" onClick={playAjay}><b>Play against it</b><span>You are Black. Ajay AI is White.{other ? ' This replaces the game you have open.' : ''}</span></button></li>
-        <li><button className="item" onClick={() => go('ajay/puzzles')}><b>Ajay puzzles</b><span>{data.puzzles.length} positions from its own games. You need at least two moves for each.</span></button></li>
+        <li><button className="item" onClick={() => go('ajay/puzzles')}><b>Ajay puzzles</b><span>{data.puzzles.length} positions from its own games, some with a sacrifice. You need at least two moves for each.</span></button></li>
         <li><a className="item more-link guide" href="ajay-guide.pdf" target="_blank" rel="noreferrer"><b><FileText size={17} aria-hidden /> Guide as a PDF</b><span>Page by page, with board pictures. You can print it.</span></a></li>
       </ul>
       <section className="stack"><h2>How strong is it?</h2>
@@ -68,15 +83,22 @@ function Learn({ d }: { d: AjayData }) {
   const [slip, setSlip] = useState('')
   const [peek, setPeek] = useState<Arrow[] | null>(null)
   const [thinking, setThinking] = useState(false)
+  const [aim, setAim] = useState<Drawing | null>(null)
+  const [banner, setBanner] = useState<(Milestone & { n: number }) | null>(null)
   const hints = useStore((s) => s.settings.hints)
   const top = useRef<HTMLDivElement>(null)
-  const steps = useMemo(() => { const c = new Chess(); return moves.map((u) => { const before = c.fen(); const m = c.move(parseUci(u)); return { before, san: m.san, uci: u, fen: c.fen() } }) }, [moves])
+  const steps = useMemo(() => { const c = new Chess(); return moves.map((u) => { const before = c.fen(); const m = c.move(parseUci(u)); return { before, san: m.san, uci: u, fen: c.fen(), color: m.color as string, to: m.to as string, piece: m.piece as string } }) }, [moves])
   const fen = steps.at(-1)?.fen ?? START
   const chess = useMemo(() => new Chess(fen), [fen])
   const white = chess.turn() === 'w'; const over = chess.isGameOver()
   const now = answer?.fen === fen ? answer : null
   const last = steps.at(-1)
   const replies = useMemo(() => (white ? [] : repliesIn(d.book, fen).slice(0, 6)), [d, fen, white])
+
+  const stage = useMemo(() => stageOf(fen, 'w', blueprintOf('ajay'), steps), [fen, steps])
+  const old = useRef({ stage, n: 0 })
+  useEffect(() => { const b = old.current; old.current = { stage, n: steps.length }; if (steps.length !== b.n + 1) { setBanner(null); return } const m = milestone(b.stage, stage); if (m) setBanner({ ...m, n: steps.length }) }, [stage, steps.length])
+  useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(null), 3400); return () => clearTimeout(t) }, [banner])
 
   useEffect(() => () => hush(), [])
   useEffect(() => {
@@ -92,8 +114,8 @@ function Learn({ d }: { d: AjayData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fen, white, over, d])
 
-  const add = (uci: string) => { hush(); sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move'); setSlip(''); setPeek(null); setMoves([...moves, uci]) }
-  const back = (n: number) => { hush(); setSlip(''); setPeek(null); setMoves(moves.slice(0, Math.max(0, moves.length - n))) }
+  const add = (uci: string) => { hush(); sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move'); setSlip(''); setPeek(null); setAim(null); setMoves([...moves, uci]) }
+  const back = (n: number) => { hush(); setSlip(''); setPeek(null); setAim(null); setMoves(moves.slice(0, Math.max(0, moves.length - n))) }
   const onMove = (uci: string) => {
     if (!white) return add(uci)
     if (!now) return
@@ -121,7 +143,8 @@ function Learn({ d }: { d: AjayData }) {
       <div className="study course ajay">
         <div className="hold" ref={top}>
           <div className="board-wrap with-eval"><EvalBar score={now?.score ?? (white ? null : fromBook(d.book, last?.before ?? '')?.score ?? null)} side="w" />
-            <Board fen={fen} side="w" move={over || thinking ? null : chess.turn()} onMove={onMove} last={last?.uci} hints={hints} arrows={peek ?? (show && told ? told.arrows : [])} marks={peek || !show ? [] : told?.marks ?? []} /></div>
+            <Board fen={fen} side="w" move={over || thinking ? null : chess.turn()} onMove={onMove} last={last?.uci} hints={hints} arrows={aim?.arrows ?? peek ?? (show && told ? told.arrows : [])} marks={aim?.marks ?? (peek || !show ? [] : told?.marks ?? [])} />
+            {banner && <div key={banner.n} className="milestone" role="status"><b>{banner.title}</b>{banner.text}</div>}</div>
           <div className="row stepbar">
             <button className="icon" aria-label="Back one move" disabled={!moves.length} onClick={() => back(1)}><ChevronLeft size={20} /></button>
             {white ? <AiButton onClick={() => now && add(now.uci)} disabled={!now || over} /> : <button className="primary grow" disabled={over || thinking} onClick={() => void reply('strong')}><Swords size={17} aria-hidden /> Strong answer</button>}
@@ -140,6 +163,7 @@ function Learn({ d }: { d: AjayData }) {
             {!white && !over && <p>Move any black piece you like, even a bad move. Ask yourself: "What if they play this?" Then see your answer.</p>}
             {full === 11 && white && <div className="notice good"><b>The opening is finished</b><span>Look at your pieces now. Are they on their best places?</span><div className="row"><button onClick={() => go('ajay/places')}>Show the best places</button></div></div>}
           </div>
+          {steps.length > 0 && !over && <StageBlock s={stage} draw={(x) => { setAim(x); top.current?.scrollIntoView({ block: 'nearest' }) }} />}
           {replies.length > 0 && !over && <section className="stack" style={{ gap: 8 }}><h3>What if they play…</h3><ul className="forks">{replies.map((r) => <li key={r.uci}><button onClick={() => { top.current?.scrollIntoView({ block: 'nearest' }); add(r.uci) }}
             onPointerEnter={() => setPeek([arrow(r.uci, 'bad')])} onPointerLeave={() => setPeek(null)}><span><b className="bad-text">{r.san}</b></span>{test === 'show' && <span>you play <b className="good-text">{r.answer}</b></span>}</button></li>)}</ul></section>}
           {steps.length > 0 && <p className="muted small ajay-line">{steps.map((s, i) => `${i % 2 ? '' : `${i / 2 + 1}. `}${s.san}`).join(' ')}</p>}
