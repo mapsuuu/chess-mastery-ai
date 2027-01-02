@@ -2,14 +2,14 @@
 // Run: node scripts/ajay/book.ts <train.json> <book.json> <positions> [old book to extend along natural human answers]
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
-import { ANCHORS, Fish, key, mv, win } from './fish.ts'
+import { ANCHORS, Fish, FLOOR, key, mv, opening, US, win } from './fish.ts'
 
 const [inp, out, max = '1400', old] = process.argv.slice(2)
 const { T, games } = JSON.parse(readFileSync(inp, 'utf8'))
 const book: Record<string, [string, number, number, number]> = {}
 const q: { fen: string; p: number; d: number }[] = []
-const c0 = new Chess(); c0.move('e4')
-for (const m of c0.moves()) { const c = new Chess(c0.fen()); c.move(m); q.push({ fen: c.fen(), p: ['e5', 'c5', 'e6', 'c6', 'd5', 'd6', 'Nf6', 'g6', 'Nc6', 'b6'].includes(m) ? 1 : 0.3, d: 1 }) }
+const c0 = opening()
+for (const m of c0.moves()) { const c = new Chess(c0.fen()); c.move(m); q.push({ fen: c.fen(), p: (US === 'w' ? ['e5', 'c5', 'e6', 'c6', 'd5', 'd6', 'Nf6', 'g6', 'Nc6', 'b6'] : ['e4', 'd4']).includes(m) ? (US === 'w' ? 1 : 5) : ['c4', 'Nf3'].includes(m) ? 1 : 0.3, d: 1 }) }
 // Answers people really play, even when the engine prefers something else. White's moves here come from the book itself.
 const HUMAN = ['e5 exd4 Nc6', 'e5 exd4 Nf6', 'e5 exd4 d6', 'e5 exd4 c5', 'e5 exd4 Bc5', 'e5 Nc6', 'e5 d6', 'e5 Nf6', 'c5 cxd4 Nc6', 'c5 cxd4 d6', 'c5 cxd4 e6', 'c5 cxd4 a6', 'c5 cxd4 g6', 'c5 e6', 'e6 d5', 'e6 Nf6', 'c6 d5', 'd5 Qxd5 Nc6', 'd5 Qxd5 Nf6', 'd5 Nf6', 'd6 Nf6', 'Nf6 Nd5 d6', 'g6 Bg7']
 if (old) {
@@ -31,7 +31,7 @@ await Promise.all(Array.from({ length: 10 }, async () => {
       const best = [...s.moves].filter((m: any) => m.n >= 3).sort((a: any, b: any) => (b.sum + 3 * win(b.cp)) / (b.n + 3) - (a.sum + 3 * win(a.cp)) / (a.n + 3))[0]
       let l = best && lines.find((y) => y.uci === best.uci)
       if (best && !l) { const c = new Chess(x.fen); c.move(mv(best.uci)); const r = (await f.go(c.fen(), 'nodes 60000')).lines[0]; if (r) l = { uci: best.uci, cp: r.cp, pv: [best.uci] } }
-      if (l && lines[0].cp - l.cp <= 60 && l.cp >= Math.min(lines[0].cp, -12)) pick = l; else changed++
+      if (l && lines[0].cp - l.cp <= 60 && l.cp >= Math.min(lines[0].cp, FLOOR - 2)) pick = l; else changed++
     }
     book[k] = [pick.uci, Math.max(-3000, Math.min(3000, pick.cp)), Math.max(had?.[2] ?? 0, Number(x.p.toFixed(5))), s?.n ?? 0]
     const c = new Chess(x.fen); c.move(mv(pick.uci))

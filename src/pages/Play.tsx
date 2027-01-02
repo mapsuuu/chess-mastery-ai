@@ -13,7 +13,7 @@ import { balance, fenAfter, NAME, parseUci, pieces, toUci, VALUE } from '../core
 import type { Claim, Color, PieceSymbol, Score, Square } from '../core/types.ts'
 import { coachEngine, opponentEngine } from '../engine/browser.ts'
 import { Cancelled } from '../engine/engine.ts'
-import { ajayMove, fromBook, noteFor, type AjayData } from '../ajay/ajay.ts'
+import { ajayMap, ajayMove, fromBook, kitOf, noteFor, type AjayData } from '../ajay/ajay.ts'
 import { getJson } from '../ui/hooks.ts'
 import { acceptsDraw, chooseMove, LEVELS, STYLES } from '../opponent/opponent.ts'
 import { chessOf, endingOf, finish, follow, newGame, playBoth, switchSides, takeBack, winFor, withMove, type Ending } from '../store/game.ts'
@@ -58,13 +58,14 @@ function Table({ game }: { game: LiveGame }) {
 
   const opener = history[0]?.san
   const plan = useMemo(() => (!game.opening || game.startFen ? undefined : game.opening === 'plan' ? planOpening(s.plan, me, opener) : findOpening(game.opening)), [game.opening, game.startFen, s.plan, me, opener])
-  /** You play the Ajay Gambit yourself, as White. */
-  const own = game.opening === 'ajay' && me === 'w' && !game.startFen
-  const planName = own ? 'Ajay Gambit' : plan?.name ?? ''
-  const map = useMemo(() => (own ? blueprintOf('ajay') : plan ? blueprintOf(plan.id) : undefined), [own, plan])
+  const kit = kitOf(game.opening)
+  /** You play one of our own openings yourself. */
+  const own = !!kit && me === kit.me && !game.startFen
+  const planName = own ? kit.gambit : plan?.name ?? ''
+  const map = useMemo(() => (own ? ajayMap(kit!, history[0]?.san) : plan ? blueprintOf(plan.id) : undefined), [own, kit, plan, history])
   const stage = useMemo(() => stageOf(fen, me, map, history), [fen, me, map, history])
-  /** In Ajay Mode the computer is Ajay AI, and it always has White. */
-  const rival = game.opening === 'ajay' && me === 'b' && !game.both
+  /** In Ajay Mode the computer is Ajay AI with the other colour. */
+  const rival = !!kit && me !== kit.me && !game.both
   const [advice, setAdvice] = useState<(Advice & { fen: string }) | null>(null)
   const told = useRef('')
   // A phase or a part of the game is finished: say it once, on the board.
@@ -128,7 +129,7 @@ function Table({ game }: { game: LiveGame }) {
       try {
         if (!mine) {
           const known = plan ? nextSteps(plan, fen) : []
-          const [uci] = await Promise.all([rival ? getJson<AjayData>('data/ajay.json').then(async (d) => (history.length ? (await ajayMove(opponentEngine, d.book, fen, history.map((h) => fenAfter(h.before, [h.uci])), opt)).uci : 'e2e4')) : known.length ? bookReply(fen, known) : game.opening === 'plan' && !history.length ? bookReply(fen, [{ san: 'e4', uci: 'e2e4' }, { san: 'd4', uci: 'd2d4' }]) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
+          const [uci] = await Promise.all([rival ? getJson<AjayData>(kit!.file).then(async (d) => (history.length ? (await ajayMove(opponentEngine, d.book, fen, history.map((h) => fenAfter(h.before, [h.uci])), opt)).uci : 'e2e4')) : known.length ? bookReply(fen, known) : game.opening === 'plan' && !history.length ? bookReply(fen, [{ san: 'e4', uci: 'e2e4' }, { san: 'd4', uci: 'd2d4' }]) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
           helped.current = false
           if (stop.signal.aborted) return
           sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
@@ -137,7 +138,7 @@ function Table({ game }: { game: LiveGame }) {
           const last = history.at(-1)
           const b = await briefing(coachEngine, fen, me, opt)
           if (stop.signal.aborted) return
-          const book = own ? history.length ? fromBook((await getJson<AjayData>('data/ajay.json')).book, fen) : { uci: 'e2e4' } : null
+          const book = own ? history.length ? fromBook((await getJson<AjayData>(kit!.file)).book, fen) : { uci: 'e2e4' } : null
           const d: Advice | null = book ? { uci: book.uci, san: new Chess(fen).move(parseUci(book.uci)).san, from: 'book', note: noteFor(fen, book.uci), line: [] } : await decide(coachEngine, fen, me, plan, own ? undefined : map, history, b, opt)
           if (stop.signal.aborted) return
           setAdvice(d && { ...d, fen }); setBrief(b); setScore(b.analysis.lines[0]?.score ?? null)
@@ -246,7 +247,7 @@ function Table({ game }: { game: LiveGame }) {
   const low = game.both ?? me; const high: Color = low === 'w' ? 'b' : 'w'
   const side: Color = flip ? high : low
   const colour = (c: Color) => (c === 'w' ? 'White' : 'Black')
-  const oppo = rival ? { name: 'Ajay AI', note: 'Ajay Gambit' } : { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
+  const oppo = rival ? { name: 'Ajay AI', note: kit!.gambit } : { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
 
   const ready = !!best
   useEffect(() => {

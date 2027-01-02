@@ -103,6 +103,14 @@ const RAW: Record<string, Raw> = {
     ['Bring out the pieces', 'Nf3 {The knight comes out and attacks the middle.} Bd3* {The bishop comes out. On c4 it looks at f7, on d3 it looks at h7.} Nc3 {The second knight comes out.}'],
     ['Build the castle', 'O-O {Your king is safe, and your rook can join the attack.}']],
     aim: 'Attack the black king.', press: 'f7 h7', arrows: 'd3h7 c4f7 f3g5 f1e1', steps: ['Point your bishop at f7 or h7.', 'Put a rook on the open e-file.', 'Look for checks and free pieces.'] },
+  'ajay-black-e4': { p: [['Your first centre pawn', 'e5 {A pawn in the middle. It stops White from taking all the space.}'],
+    ['Bring out the pieces', 'Nc6 {Protects the pawn on e5.} Nf6 {Attacks the white pawn on e4.} Be7* {Makes room for castling. On c5 it looks at f2.}'],
+    ['Castle and strike', 'O-O {Your king is safe.} d5 {The Ajay strike. Your second centre pawn goes forward and opens the way for your pieces.}']],
+    aim: 'Attack the white king.', press: 'f2 h2', arrows: 'e7c5 f6g4 f8e8', steps: ['Point your bishop at f2 or h2.', 'Put a rook on the open e-file.', 'Look for checks and free pieces.'] },
+  'ajay-black-d4': { p: [['Your first centre pawn', 'd5 {A pawn in the middle. It stops White from playing e4.} c6 {Protects d5.}'],
+    ['Strike and develop', 'e5 {The Ajay strike. Your second centre pawn goes forward and opens the way for your pieces.} Nf6 {The knight comes out.} Bd6* {The bishop comes out. Here it looks at h2.}'],
+    ['Build the castle', 'O-O {Your king is safe, and your rook can join the attack.}']],
+    aim: 'Attack the white king.', press: 'h2 f2', arrows: 'd6h2 f6g4 f8e8', steps: ['Point your bishop at h2.', 'Put a rook on the e-file.', 'Look for checks and free pieces.'] },
 }
 
 const EMPTY: Record<Color, string> = { w: '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1', b: 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b kq - 0 1' }
@@ -123,9 +131,9 @@ export function blueprintOf(id: string): Blueprint | undefined {
   made.set(id, b)
   return b
 }
-const MAP_BLACK = new Set(['caro-kann', 'kings-indian', 'pirc', 'sicilian', 'dragon', 'french', 'scandinavian', 'petrov', 'nimzo', 'qgd', 'slav', 'dutch'])
+const MAP_BLACK = new Set(['ajay-black-e4', 'ajay-black-d4', 'caro-kann', 'kings-indian', 'pirc', 'sicilian', 'dragon', 'french', 'scandinavian', 'petrov', 'nimzo', 'qgd', 'slav', 'dutch'])
 /** The maps of the openings in the Academy. The Ajay Gambit has its own place. */
-export const MAP_IDS = Object.keys(RAW).filter((id) => id !== 'ajay')
+export const MAP_IDS = Object.keys(RAW).filter((id) => !id.startsWith('ajay'))
 
 export interface PhaseState { name: string; state: 'done' | 'now' | 'next' | 'skipped'; /** Why something in it was left out. */ why?: string }
 export interface MapState { phases: PhaseState[]; phase: number; of: number; name: string; steps: { step: MapStep; done: boolean }[]; next: MapStep[]; complete: boolean }

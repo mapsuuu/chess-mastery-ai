@@ -3,12 +3,12 @@
 // Run: node scripts/ajay/harden.ts <book.json> <out.json> <positions> [nodes]
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
-import { ANCHORS, Fish, key, mv } from './fish.ts'
+import { ANCHORS, Fish, key, mv, opening } from './fish.ts'
 
 const [inp, out, max = '3600', nodes = '350000'] = process.argv.slice(2)
 const { book, trained } = JSON.parse(readFileSync(inp, 'utf8')) as { trained: number; book: Record<string, [string, number, number, number]> }
 const fresh: typeof book = {}; const q: { fen: string; p: number; d: number }[] = []
-const c0 = new Chess(); c0.move('e4'); for (const m of c0.moves({ verbose: true })) q.push({ fen: m.after, p: 10, d: 1 })
+const c0 = opening(); for (const m of c0.moves({ verbose: true })) q.push({ fen: m.after, p: 10, d: 1 })
 let replaced = 0; let busy = 0; const t0 = Date.now(); let worst = 999
 await Promise.all(Array.from({ length: 10 }, async () => {
   const f = new Fish(); await f.start()
@@ -42,4 +42,4 @@ const live = new Set<string>(); const todo = c0.moves({ verbose: true }).map((m)
 while (todo.length) { const fen = todo.pop()!; const k = key(fen); if (!fresh[k] || live.has(k)) continue; live.add(k); const c = new Chess(fen); c.move(mv(fresh[k][0])); for (const m of c.moves({ verbose: true })) todo.push(m.after) }
 for (const k in fresh) if (!live.has(k)) delete fresh[k]
 writeFileSync(out, JSON.stringify({ trained, book: fresh }))
-console.log('positions', Object.keys(fresh).length, 'replaced', replaced, 'worst score for White', worst, 'below -15:', Object.values(fresh).filter((x) => x[1] < -15).length, `${Math.round((Date.now() - t0) / 1000)} s`)
+console.log('positions', Object.keys(fresh).length, 'replaced', replaced, 'worst score for us', worst, 'below -15 / -60 / -90:', [15, 60, 90].map((n) => Object.values(fresh).filter((x) => x[1] < -n).length).join(' '), `${Math.round((Date.now() - t0) / 1000)} s`)

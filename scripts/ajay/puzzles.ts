@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
 import { exchangeGain } from '../../src/core/board.ts'
-import { key, mv, pool, win } from './fish.ts'
+import { key, mv, pool, THEM, US, win } from './fish.ts'
 
 const [inp, out] = process.argv.slice(2)
 // <games.json> may be several files, joined with commas.
@@ -21,7 +21,7 @@ await pool(todo, 10, async (f, s) => {
     if (!only || a.cp < 150) break
     if (!sol.length && mating) mate = Math.ceil((100000 - a.cp) / 100)
     const m = c.move(mv(a.uci)); sol.push(a.uci)
-    if (!gift && exchangeGain(c.fen(), m.to, 'b') - (m.captured ? { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }[m.captured] : 0) >= 2) gift = true
+    if (!gift && exchangeGain(c.fen(), m.to, THEM) - (m.captured ? { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }[m.captured] : 0) >= 2) gift = true
     if (sol.length === 1 && !m.captured && !c.isCheck()) quiet = true
     if (c.isGameOver()) break
     const u = (await f.go(c.fen(), 'nodes 60000')).best; c.move(mv(u)); sol.push(u)
@@ -34,5 +34,5 @@ await pool(todo, 10, async (f, s) => {
   found.push({ fen: s.before, moves: [s.uci, ...sol].join(' '), rating: 900 + moves * 200 + (gift ? 200 : 0) + (quiet ? 200 : 0), themes: [...(mate === moves && moves <= 4 ? [`mateIn${moves}`] : []), ...(gift ? ['sacrifice'] : []), ...(quiet ? ['quietMove'] : []), ...(moves >= 3 ? ['long'] : [])], score: moves + (gift ? 3 : 0) + (mate ? 2 : 0) + (quiet ? 1 : 0) })
 }, until)
 found.sort((a, b) => b.score - a.score)
-writeFileSync(out, JSON.stringify(found.slice(0, 40).sort((a, b) => a.rating - b.rating).map(({ score: _, ...p }, i) => ({ id: `ajay-${i + 1}`, ...p }))))
+writeFileSync(out, JSON.stringify(found.slice(0, 40).sort((a, b) => a.rating - b.rating).map(({ score: _, ...p }, i) => ({ id: `${US === 'w' ? 'ajay' : 'ajayb'}-${i + 1}`, ...p }))))
 console.log('tried', todo.length, 'good puzzles', found.length, 'with a sacrifice', found.filter((p) => p.themes.includes('sacrifice')).length, 'mates', found.filter((p) => p.themes.some((t: string) => t.startsWith('mate'))).length, 'first five', found.slice(0, 5).map((p) => p.themes.join('+') + ':' + p.moves))

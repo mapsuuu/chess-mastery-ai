@@ -1,4 +1,4 @@
-import { BookOpen, ChartNoAxesColumn, CalendarCheck, Crown, Ellipsis, GraduationCap, History, House, Puzzle, Settings as Gear, Swords, Zap } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumn, CalendarCheck, Crown, Ellipsis, GraduationCap, History, House, Puzzle, Settings as Gear, Swords, Moon, Sun } from 'lucide-react'
 import { useEffect } from 'react'
 import { DEVELOPER } from './credits.ts'
 import { Ajay } from './pages/Ajay.tsx'
@@ -17,10 +17,10 @@ import { dismissFailure, useStore } from './store/state.ts'
 import { HABITS, type Habit } from './training/profile.ts'
 import { Busy, go, Page, useRoute } from './ui/bits.tsx'
 
-const NAV = [['', 'Home', House], ['play', 'Play', Swords], ['ajay', 'Ajay', Zap], ['daily', 'Training', CalendarCheck], ['learn', 'Academy', GraduationCap], ['puzzles', 'Puzzles', Puzzle], ['masters', 'Masters', Crown], ['review', 'Games', History], ['books', 'Books', BookOpen], ['progress', 'Progress', ChartNoAxesColumn]] as const
+const NAV = [['', 'Home', House], ['play', 'Play', Swords], ['ajay', "Ajay's White", Sun], ['ajay-black', "Ajay's Black", Moon], ['daily', 'Training', CalendarCheck], ['learn', 'Academy', GraduationCap], ['puzzles', 'Puzzles', Puzzle], ['masters', 'Masters', Crown], ['review', 'Games', History], ['books', 'Books', BookOpen], ['progress', 'Progress', ChartNoAxesColumn]] as const
 
 /** On a phone these move behind "More", so every button stays in reach of a thumb. */
-const MORE = [...NAV.slice(5), ['settings', 'Settings', Gear] as const]
+const MORE = [...NAV.slice(6), ['settings', 'Settings', Gear] as const]
 
 function More() {
   return <Page title="More"><ul className="list">{MORE.map(([to, name, Icon]) => <li key={to}><a className="item more-link" href={`#/${to}`}><Icon size={20} aria-hidden /><b>{name}</b></a></li>)}</ul><p className="credit">Developed by <b>{DEVELOPER}</b></p></Page>
@@ -30,7 +30,8 @@ function Screen({ route: [name = '', ...rest] }: { route: string[] }) {
   switch (name) {
     case '': return <Home />
     case 'play': return <Play route={rest} />
-    case 'ajay': return <Ajay key={rest[0] ?? ''} route={rest} />
+    case 'ajay': return <Ajay key={`w${rest[0] ?? ''}`} side="w" route={rest} />
+    case 'ajay-black': return <Ajay key={`b${rest[0] ?? ''}`} side="b" route={rest} />
     case 'daily': return <Daily />
     case 'learn': return <Learn route={rest} />
     case 'puzzles': return <Puzzles key={rest[0]} route={rest} />

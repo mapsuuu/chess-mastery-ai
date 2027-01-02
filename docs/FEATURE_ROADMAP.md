@@ -9,7 +9,7 @@
 | Openings | Plan, advantages, disadvantages, mark out of 10, practice, your own openings with an engine check |
 | Opening courses | 139 lines in 3 phases, a reason and arrows for every move, "if they play this, you play that", an opponent who changes moves |
 | My plan | One opening for White, two for Black, one next lesson at a time |
-| Ajay Mode | The Ajay Gambit for White: learn, test yourself, play Black against it, play it as White with the coach, Ajay Traps (bait, punish, play), stage and aim with a target picture, best places, puzzles, PDF guide. How it was trained: scripts/ajay/README.md |
+| Ajay's White, Ajay's Black | An own opening for each colour, with the same parts: learn, test yourself, play against it, play it yourself with the coach, Ajay Traps (bait, punish, play), stage and aim with a target picture, best places, puzzles, PDF guide. How it was trained: scripts/ajay/README.md |
 | Hero path | Fischer or Tal: 8 small levels each, the first 3 are shared. See it, find it, find it without its name. Comes back after about 1, 3 and 7 days |
 | Phases in the game | The board says when a phase is completed or skipped, and when the middlegame or endgame begins |
 | Assess | One small question when the board has a clear answer, then what is happening, one aim and one move |
@@ -35,7 +35,7 @@
 
 ## Ideas, not started
 
-Next for Ajay Mode: Ajay Finish, lessons for winning its endgames.
+Next for the Ajay openings: Ajay Finish, lessons for winning its endgames.
 
 | Idea | Note |
 |---|---|

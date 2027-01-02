@@ -260,3 +260,6 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 .ajay .stepbar button { white-space: nowrap; } @media (max-width: 860px) { .ajay .stepbar button:not(.icon, .ai-move, .quiet) svg { display: none; } }
 .target { margin: 6px 0 0; display: grid; grid-template-columns: minmax(0, min(190px, 42%)) minmax(0, 1fr); gap: 12px; align-items: center; pointer-events: none; } .target figcaption { display: grid; gap: 4px; font-size: .92rem; }
 .trap-steps { max-width: 720px; } .trap-steps button { width: 100%; background: none; border: 0; padding: 4px; color: inherit; font: inherit; } .notice ul { margin: 4px 0 0; padding-left: 1.2em; list-style: disc; }
+/* A little air between the two Ajay openings */
+@media (min-width: 641px) { .nav a[href="#/ajay-black"] { margin-top: 10px; } }
+@media (max-width: 1080px) { .nav a:not(.brand) { text-align: center; } .nav a svg { flex: none; } .nav a[href^="#/ajay"] { line-height: 1.12; gap: 2px; } }
