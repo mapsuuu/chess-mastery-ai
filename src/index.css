@@ -252,3 +252,9 @@ input[type=file] { max-width: 100%; min-width: 0; } label.row { max-width: 100%;
 }
 @media (max-width: 420px) { .stepbar { flex-wrap: wrap; } }
 .tools button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+
+/* Ajay Mode */
+.ajay-table { border-collapse: collapse; width: 100%; max-width: 560px; } .ajay-table th, .ajay-table td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); } .ajay-table td:not(:first-child), .ajay-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; width: 4.5em; }
+.ajay-line { overflow-wrap: anywhere; } .study .board-wrap { min-width: 0; } .forks button.on { border-color: var(--gold); }
+.guide.item { display: block !important; } .guide.item b { display: block; } .notice ol { margin: 4px 0 0; padding-left: 1.3em; list-style: decimal; }
+.ajay .stepbar button { white-space: nowrap; } @media (max-width: 860px) { .ajay .stepbar button:not(.icon, .ai-move, .quiet) svg { display: none; } }

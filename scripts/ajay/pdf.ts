@@ -1,0 +1,59 @@
+// Draws the guide as a PDF, straight from the trained data, so the pages can never disagree with the app.
+// Run: node scripts/ajay/pdf.ts
+import { readFileSync } from 'node:fs'
+import { Chess } from 'chess.js'
+import { chromium } from '@playwright/test'
+import { key, noteFor, repliesIn, type AjayData } from '../../src/ajay/ajay.ts'
+import { tell } from '../../src/coach/course.ts'
+import { DEVELOPER } from '../../src/credits.ts'
+
+const d = JSON.parse(readFileSync('public/data/ajay.json', 'utf8')) as AjayData
+const svg = Object.fromEntries(['w', 'b'].flatMap((c) => [...'KQRBNP'].map((p) => [c + p, `data:image/svg+xml;base64,${readFileSync(`public/pieces/${c}${p}.svg`).toString('base64')}`])))
+const xy = (s: string) => [s.charCodeAt(0) - 97, 8 - Number(s[1])]
+function board(fen: string, arrows: [string, string, string][] = []) {
+  let o = ''
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) o += `<rect x="${f * 10}" y="${r * 10}" width="10" height="10" fill="${(r + f) % 2 ? '#b98a5e' : '#f1dfc2'}"/>`
+  for (let i = 0; i < 8; i++) o += `<text x="${i * 10 + 9.6}" y="79.4" text-anchor="end" class="co">${'abcdefgh'[i]}</text><text x=".4" y="${i * 10 + 2.2}" class="co">${8 - i}</text>`
+  fen.split(' ')[0].split('/').forEach((row, r) => { let f = 0; for (const ch of row) if (/\d/.test(ch)) f += +ch; else { o += `<image x="${f * 10 + 0.4}" y="${r * 10 + 0.4}" width="9.2" height="9.2" href="${svg[(ch < 'a' ? 'w' : 'b') + ch.toUpperCase()]}"/>`; f++ } })
+  for (const [a, b, col] of arrows) { const [x1, y1] = xy(a); const [x2, y2] = xy(b); const X = x2 * 10 + 5; const Y = y2 * 10 + 5; const g = Math.atan2(y2 - y1, x2 - x1); const p = (q: number, w: number) => `${X - Math.cos(g) * q - Math.sin(g) * w},${Y - Math.sin(g) * q + Math.cos(g) * w}`; o += `<line x1="${x1 * 10 + 5}" y1="${y1 * 10 + 5}" x2="${X - Math.cos(g) * 3.4}" y2="${Y - Math.sin(g) * 3.4}" stroke="${col}" stroke-width="1.5" opacity=".85"/><polygon points="${p(0, 0)} ${p(3.8, 2)} ${p(3.8, -2)}" fill="${col}" opacity=".9"/>` }
+  return `<svg viewBox="0 0 80 80">${o}</svg>`
+}
+const GREEN = '#1f8a4c'; const RED = '#c23b2e'
+const text = (fen: string, uci: string) => { const t = tell(fen, uci, 'w', noteFor(fen, uci)); return [t.text, ...t.facts.map((f) => f.text)].join(' ') }
+interface S { n: number; san: string; uci: string; before: string; after: string; cp: number; reply: string; replyUci: string; why: string }
+/** White's trained moves against the most likely Black moves, starting after `first`. */
+function flow(first: string, count: number, usual: string[] = []): S[] {
+  const c = new Chess(); c.move('e4'); let m = c.move(first); const out: S[] = []
+  while (out.length < count) {
+    const before = c.fen(); const x = d.book[key(before)]; if (!x) break
+    const w = c.move({ from: x[0].slice(0, 2), to: x[0].slice(2, 4), promotion: x[0][4] })
+    out.push({ n: out.length + 2, san: w.san, uci: x[0], before, after: c.fen(), cp: x[1], reply: m.san, replyUci: m.from + m.to, why: text(before, x[0]) })
+    const all = repliesIn(d.book, c.fen()); const r = all.find((z) => z.san === usual[out.length - 1]) ?? all[0]; if (!r) break
+    m = c.move(r.san)
+  }
+  return out
+}
+const pages: string[] = []
+const page = (title: string, body: string) => pages.push(`<section><header><span>Ajay Gambit</span><span>Page ${pages.length + 1}</span></header><h1>${title}</h1>${body}</section>`)
+const cells = (s: S[]) => `<div class="grid">${s.map((x) => `<figure>${board(x.before, [[x.uci.slice(0, 2), x.uci.slice(2, 4), GREEN]])}<figcaption><b>Black played ${x.reply}. You play <i>${x.n}. ${x.san}</i></b><span>${x.why}</span></figcaption></figure>`).join('')}</div>`
+
+const start = new Chess(); const e4 = new Chess(); e4.move('e4')
+page('The idea in one page', `<div class="two">${board(start.fen(), [['e2', 'e4', GREEN]])}<div><p class="big">You are White. Always start with <b>1. e4</b>.</p><p>${text(start.fen(), 'e2e4')}</p><p class="big">Then play <b>d4</b> against almost everything. If a pawn takes on d4, do not take back yet: play <b>Nf3</b>. You give a pawn for a moment and bring out your pieces fast.</p><h2>Do this every move</h2><ol><li>Look at what Black just moved. Is something of yours in danger?</li><li>Can you take a piece for free? Then take it.</li><li>If nothing is urgent, play the move from this guide.</li><li>Bring out knights and bishops, then castle.</li></ol><p>Black will not always follow these pages. Then use the app: <b>Ajay Mode, Learn the opening</b>. It answers any Black move.</p></div></div>`)
+const first = flow('e5', 12, ['exd4', 'Nc6'])
+page('The Ajay Gambit against e5', `<p>Green arrow: the move you play. Between the pictures, Black plays a common answer.</p>${cells(first.slice(0, 4))}`)
+if (first.length > 4) page('The main flow, part two', cells(first.slice(4, 8)))
+const WHAT: [string, string, string[]][] = [['c5', 'The Ajay Gambit against c5', ['cxd4', 'Nc6']], ['e6', 'Black plays e6 (French)', ['d5']], ['c6', 'Black plays c6 (Caro-Kann)', ['d5', 'cxd5']], ['d5', 'Black plays d5 (Scandinavian)', ['Qxd5', 'Nc6']]]
+for (const [m, t, u] of WHAT) page(t, cells(flow(m, 4, u)))
+const rest = new Chess(e4.fen()).moves({ verbose: true }).filter((m) => !['e5', 'c5', 'e6', 'c6', 'd5'].includes(m.san)).flatMap((m) => { const x = d.book[key(m.after)]; return x ? [{ m, x, san: new Chess(m.after).move({ from: x[0].slice(0, 2), to: x[0].slice(2, 4) }).san }] : [] })
+page('Every other first move by Black', `<p>Even the strange ones have an answer.</p><table><tr><th>Black plays</th><th>You play</th><th>Why</th></tr>${rest.map((r) => `<tr><td>1... ${r.m.san}</td><td><b>2. ${r.san}</b></td><td>${tell(r.m.after, r.x[0], 'w', noteFor(r.m.after, r.x[0])).text}</td></tr>`).join('')}</table>`)
+const nums = (ms: string[]) => ms.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ')
+for (let i = 0; i < Math.min(8, d.traps.length); i += 4) page(i ? 'More traps' : 'Traps: when Black goes wrong', `${i ? '' : '<p>Red: the mistake. Green: your answer.</p>'}<div class="grid">${d.traps.slice(i, i + 4).map((t) => { const c = new Chess(); for (const m of t.moves) c.move(m); const a = c.move(t.slip); const fen = c.fen(); const w = new Chess(fen).move(t.punish); return `<figure>${board(fen, [[a.from, a.to, RED], [w.from, w.to, GREEN]])}<figcaption><b>${nums([...t.moves, t.slip])}? You play <i>${t.punish}</i></b><span>${text(fen, w.from + w.to + (w.promotion ?? ''))} Your winning chance goes from ${t.before} to ${t.after} out of 100.</span></figcaption></figure>` }).join('')}</div>`)
+const homes = d.homes.filter((h) => h.from !== h.to)
+page('The best places for your pieces', `<div class="two">${board(start.fen(), homes.map((h) => [h.from, h.to, GREEN]))}<div><p>This is where each piece stood most often after ten moves, once it had left its first square. It is a guide, not a rule: look at Black's move first.</p><table><tr><th>Piece</th><th>From</th><th>To</th><th>Of 100 games</th></tr>${homes.map((h) => `<tr><td>${h.piece}</td><td>${h.from}</td><td><b>${h.to}</b></td><td>${h.share}</td></tr>`).join('')}</table></div></div>`)
+page('How strong is it, honestly?', `<p>After training, Ajay AI played these full games as White.</p><table><tr><th>Opponent</th><th>Won</th><th>Drawn</th><th>Lost</th></tr>${d.results.map((r) => `<tr><td>${r.name}</td><td>${r.win}</td><td>${r.draw}</td><td>${r.loss}</td></tr>`).join('')}</table><p>The strengths are settings of the test opponents, not real people. No opening can win every game. What it gives you is a good position and a plan. In these games a computer also played the middlegame and the endgame, so your own results will be different.</p>`)
+const html = `<meta charset="utf-8"><title>The Ajay Gambit</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:11.5pt/1.45 Georgia,serif;color:#1d1a16}section{width:210mm;height:296mm;padding:14mm 16mm;page-break-after:always;overflow:hidden}section:last-child{page-break-after:auto}header{display:flex;justify-content:space-between;font-size:9.5pt;color:#6b6257;border-bottom:1px solid #cfc4b2;padding-bottom:2mm}h1{font-size:24pt;margin:7mm 0 4mm}h2{font-size:14pt}.co{font:2px Arial;fill:#5b4327}svg{width:100%;display:block;border:1px solid #6b4c2e}.grid{display:grid;grid-template-columns:1fr 1fr;gap:3mm 9mm}figure{margin:0}figcaption{padding-top:2mm;font-size:10pt}figcaption b,figcaption span{display:block}i{font-style:normal;color:${GREEN}}.two{display:grid;gap:7mm}.two>svg{width:98mm}.big{font-size:15pt}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:1.7mm 4mm 1.7mm 0;border-bottom:1px solid #ddd3c3;vertical-align:top}footer{font-size:9pt}</style>${pages.join('').replace('</section>', `<p>Made by <b>${DEVELOPER}</b></p></section>`)}`
+const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 794, height: 1123 } }); await p.setContent(html)
+const over = await p.$$eval('section', (s) => s.flatMap((x, i) => (x.scrollHeight > x.clientHeight + 1 ? [`page ${i + 1} is too long by ${x.scrollHeight - x.clientHeight}`] : [])))
+await p.pdf({ path: 'public/ajay-guide.pdf', preferCSSPageSize: true, printBackground: true })
+if (process.argv[2]) { const all = await p.$$('section'); for (let i = 0; i < all.length; i++) await all[i].screenshot({ path: `${process.argv[2]}/pdf-${i + 1}.png` }) }
+await br.close(); console.log('pages', pages.length, over.length ? over : 'everything fits')

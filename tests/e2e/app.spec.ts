@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, fen, move, myTurn, open, setLive, test } from './helpers.ts'
 
-const SCREENS = ['', 'play/new', 'daily', 'learn/openings', 'learn/openings/italian', 'learn/openings/new', 'learn/middlegame', 'learn/endgame', 'learn/style', 'more', 'learn/tactics', 'learn/tactics/decoy', 'learn/positional/outposts', 'learn/endgame/lucena', 'learn/words', 'puzzles', 'puzzles/m1', 'puzzles/own', 'masters', 'masters/tal', 'masters/tal-larsen', 'review', 'books', 'progress', 'settings', 'lab', 'nonsense']
+const SCREENS = ['', 'play/new', 'ajay', 'ajay/learn', 'ajay/places', 'ajay/puzzles', 'daily', 'learn/openings', 'learn/openings/italian', 'learn/openings/new', 'learn/middlegame', 'learn/endgame', 'learn/style', 'more', 'learn/tactics', 'learn/tactics/decoy', 'learn/positional/outposts', 'learn/endgame/lucena', 'learn/words', 'puzzles', 'puzzles/m1', 'puzzles/own', 'masters', 'masters/tal', 'masters/tal-larsen', 'review', 'books', 'progress', 'settings', 'lab', 'nonsense']
 test('every screen opens on a computer and a phone, in both themes, without sideways scrolling', async ({ page }) => {
   await open(page)
   for (const [w, h] of [[1920, 1080], [1366, 740], [1024, 768], [820, 1180], [740, 360], [412, 915], [320, 568]]) { await page.setViewportSize({ width: w, height: h }); for (const s of SCREENS) {
@@ -237,4 +237,23 @@ test('the board says when a phase is completed, and Assess asks one question and
   await page.goto('/#/play'); await setLive(page, { startFen: 'r1bqkb1r/pppp1ppp/2n2n2/8/3pP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 5' }); await myTurn(page)
   await page.getByRole('button', { name: 'Assess' }).click(); await expect(page.getByRole('heading', { name: 'Which of your pieces can they win now?' })).toBeVisible()
   await page.getByRole('button', { name: 'Knight on c3' }).click(); await expect(page.getByText('One good move')).toBeVisible(); await expect(page.getByText('What is happening')).toBeVisible()
+})
+
+test('Ajay Mode: learn as White, move Black too, and get an answer to a silly move', async ({ page }) => {
+  await open(page, 'ajay'); await page.getByRole('button', { name: /Learn the opening/ }).click()
+  await move(page, 'd2', 'd4'); await expect(page.getByText('not the one we trained')).toBeVisible()
+  await move(page, 'e2', 'e4'); await expect(page.getByRole('heading', { name: 'Now move Black' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'What if they play…' })).toBeVisible()
+  await move(page, 'h7', 'h5'); await expect(page.getByText('They played h5. Your turn.')).toBeVisible(); await expect(page.getByText('From the trained Ajay book.')).toBeVisible()
+  for (let i = 0; i < 4; i++) { await page.locator('.ai-move').click({ timeout: 20000 }); await page.getByRole('button', { name: 'Silly answer' }).click() }
+  await expect(page.locator('.ai-move')).toBeEnabled({ timeout: 20000 })
+  await page.getByRole('button', { name: 'Start again' }).click(); await page.getByRole('tab', { name: 'Test me' }).or(page.getByRole('button', { name: 'Test me' })).first().click()
+  await move(page, 'e2', 'e4'); await page.locator('.forks button').first().click(); await expect(page.getByText('What is the Ajay move here?')).toBeVisible()
+})
+
+test('Ajay Mode: you are Black against Ajay AI, and the puzzles and the guide open', async ({ page }) => {
+  await open(page, 'ajay'); await page.getByRole('button', { name: /Play against it/ }).click()
+  await expect(page.getByText('Ajay AI', { exact: true })).toBeVisible(); await expect.poll(() => fen(page), { timeout: 20000 }).toContain('4P3')
+  await myTurn(page); await move(page, 'a7', 'a5'); await expect.poll(async () => (await fen(page)).split('/').slice(4).join('/'), { timeout: 20000 }).not.toBe('4P3/8/PPPP1PPP/RNBQKBNR')
+  await page.goto('/#/ajay/puzzles'); await expect(page.getByText(/to move\. /)).toBeVisible()
+  const r = await page.request.get('/ajay-guide.pdf'); expect((await r.body()).subarray(0, 4).toString()).toBe('%PDF')
 })

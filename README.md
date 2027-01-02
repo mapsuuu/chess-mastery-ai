@@ -15,6 +15,7 @@ You need [Node.js](https://nodejs.org) 22 or newer. The first start may need the
 - **Play** against Casual, Challenging or Hard, with a coach that explains every move and warns you before a serious mistake.
 - **AI partner**: press "AI move" and the AI plays with you, shows arrows, explains why and names the book line. The coach can speak.
 - **My plan**: which openings to play, a map of where your pieces go, famous attacks, and one next lesson at a time.
+- **Ajay Mode**: an own White opening, the Ajay Gambit (e4, then d4). Learn it move by move while you also move Black, play against it, see the best places for the pieces, solve puzzles from its games, and read a PDF guide.
 - **Hero path**: choose Fischer or Tal and build that way of playing in 8 small levels.
 - **Phases and Assess**: the board tells you when a phase is completed, and one button tells you what is going on and what to do.
 - **Opening courses**: 139 lines in three phases, with an opponent who changes moves.

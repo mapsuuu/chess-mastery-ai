@@ -1,6 +1,7 @@
-import { BookOpen, ChartNoAxesColumn, CalendarCheck, Crown, Ellipsis, GraduationCap, History, House, Puzzle, Settings as Gear, Swords } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumn, CalendarCheck, Crown, Ellipsis, GraduationCap, History, House, Puzzle, Settings as Gear, Swords, Zap } from 'lucide-react'
 import { useEffect } from 'react'
 import { DEVELOPER } from './credits.ts'
+import { Ajay } from './pages/Ajay.tsx'
 import { Books } from './pages/Books.tsx'
 import { Daily, Focus } from './pages/Daily.tsx'
 import { Home } from './pages/Home.tsx'
@@ -16,7 +17,7 @@ import { dismissFailure, useStore } from './store/state.ts'
 import { HABITS, type Habit } from './training/profile.ts'
 import { Busy, go, Page, useRoute } from './ui/bits.tsx'
 
-const NAV = [['', 'Home', House], ['play', 'Play', Swords], ['daily', 'Training', CalendarCheck], ['learn', 'Academy', GraduationCap], ['puzzles', 'Puzzles', Puzzle], ['masters', 'Masters', Crown], ['review', 'Games', History], ['books', 'Books', BookOpen], ['progress', 'Progress', ChartNoAxesColumn]] as const
+const NAV = [['', 'Home', House], ['play', 'Play', Swords], ['ajay', 'Ajay', Zap], ['daily', 'Training', CalendarCheck], ['learn', 'Academy', GraduationCap], ['puzzles', 'Puzzles', Puzzle], ['masters', 'Masters', Crown], ['review', 'Games', History], ['books', 'Books', BookOpen], ['progress', 'Progress', ChartNoAxesColumn]] as const
 
 /** On a phone these move behind "More", so every button stays in reach of a thumb. */
 const MORE = [...NAV.slice(5), ['settings', 'Settings', Gear] as const]
@@ -29,6 +30,7 @@ function Screen({ route: [name = '', ...rest] }: { route: string[] }) {
   switch (name) {
     case '': return <Home />
     case 'play': return <Play route={rest} />
+    case 'ajay': return <Ajay key={rest[0] ?? ''} route={rest} />
     case 'daily': return <Daily />
     case 'learn': return <Learn route={rest} />
     case 'puzzles': return <Puzzles key={rest[0]} route={rest} />

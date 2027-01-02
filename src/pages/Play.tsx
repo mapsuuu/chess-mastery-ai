@@ -13,6 +13,8 @@ import { balance, fenAfter, NAME, pieces, toUci, VALUE } from '../core/board.ts'
 import type { Claim, Color, PieceSymbol, Score, Square } from '../core/types.ts'
 import { coachEngine, opponentEngine } from '../engine/browser.ts'
 import { Cancelled } from '../engine/engine.ts'
+import { ajayMove, type AjayData } from '../ajay/ajay.ts'
+import { getJson } from '../ui/hooks.ts'
 import { acceptsDraw, chooseMove, LEVELS, STYLES } from '../opponent/opponent.ts'
 import { chessOf, endingOf, finish, follow, newGame, playBoth, switchSides, takeBack, winFor, withMove, type Ending } from '../store/game.ts'
 import { saveGame, setLive, useStore, type LiveGame } from '../store/state.ts'
@@ -57,6 +59,8 @@ function Table({ game }: { game: LiveGame }) {
   const plan = useMemo(() => (!game.opening || game.startFen ? undefined : game.opening === 'plan' ? planOpening(s.plan, me, opener) : findOpening(game.opening)), [game.opening, game.startFen, s.plan, me, opener])
   const map = useMemo(() => (plan ? blueprintOf(plan.id) : undefined), [plan])
   const stage = useMemo(() => stageOf(fen, me, map, history), [fen, me, map, history])
+  /** In Ajay Mode the computer is Ajay AI, and it always has White. */
+  const rival = game.opening === 'ajay' && me === 'b' && !game.both
   const [advice, setAdvice] = useState<(Advice & { fen: string }) | null>(null)
   const told = useRef('')
   // A phase or a part of the game is finished: say it once, on the board.
@@ -120,7 +124,7 @@ function Table({ game }: { game: LiveGame }) {
       try {
         if (!mine) {
           const known = plan ? nextSteps(plan, fen) : []
-          const [uci] = await Promise.all([known.length ? bookReply(fen, known) : game.opening === 'plan' && !history.length ? bookReply(fen, [{ san: 'e4', uci: 'e2e4' }, { san: 'd4', uci: 'd2d4' }]) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
+          const [uci] = await Promise.all([rival ? getJson<AjayData>('data/ajay.json').then(async (d) => (history.length ? (await ajayMove(opponentEngine, d.book, fen, history.map((h) => fenAfter(h.before, [h.uci])), opt)).uci : 'e2e4')) : known.length ? bookReply(fen, known) : game.opening === 'plan' && !history.length ? bookReply(fen, [{ san: 'e4', uci: 'e2e4' }, { san: 'd4', uci: 'd2d4' }]) : chooseMove(opponentEngine, fen, game.level, game.style, opt), new Promise<void>((r) => { skip.current = () => setTimeout(r, 250); setTimeout(r, helped.current ? 2600 : 650) }), helped.current ? quiet() : null])
           helped.current = false
           if (stop.signal.aborted) return
           sound(chess.get(uci.slice(2, 4) as Square) ? 'take' : 'move')
@@ -237,7 +241,7 @@ function Table({ game }: { game: LiveGame }) {
   const low = game.both ?? me; const high: Color = low === 'w' ? 'b' : 'w'
   const side: Color = flip ? high : low
   const colour = (c: Color) => (c === 'w' ? 'White' : 'Black')
-  const oppo = { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
+  const oppo = rival ? { name: 'Ajay AI', note: 'Ajay Gambit' } : { name: `${LEVELS[game.level].name} opponent`, note: STYLES[game.style].name }
 
   const ready = !!best
   useEffect(() => {
